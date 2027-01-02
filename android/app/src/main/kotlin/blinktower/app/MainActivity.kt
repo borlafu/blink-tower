@@ -389,7 +389,7 @@ class MainActivity : Activity() {
         val view = label(words, size).apply {
             typeface = pixel
             setLineSpacing(0f, 0.85f)
-            if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+            isAccessibilityHeading = true
         }
         content.addView(view, block(12))
     }
