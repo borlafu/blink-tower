@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace = "blinktower.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.borlafu.blinktower"

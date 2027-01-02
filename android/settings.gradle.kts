@@ -3,7 +3,7 @@ pluginManagement {
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("com\\.google\\.(android|testing\\.platform).*")
                 includeGroupByRegex("androidx.*")
             }
         }
@@ -20,7 +20,7 @@ dependencyResolutionManagement {
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("com\\.google\\.(android|testing\\.platform).*")
                 includeGroupByRegex("androidx.*")
             }
         }
