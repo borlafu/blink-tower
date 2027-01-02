@@ -18,9 +18,13 @@ python -m pytest tests/test_risk.py                 # one file
 uvicorn backend.main:app --no-proxy-headers         # http://localhost:8000
 ```
 
-There is no linter, type checker or CI, so run the tests before you finish.
+The Python code has no linter, type checker or CI, so run the tests before you finish.
 They need no Blink account, model download or AI service. Keep it that way: use
 stand-ins like those in `tests/`.
+
+The Android app in `android/` is built and tested by
+`.github/workflows/android.yml`. `cd android && ./gradlew :core:test` needs no
+Android SDK. Only its emulator test downloads the models.
 
 ## Where things are
 
@@ -38,6 +42,8 @@ stand-ins like those in `tests/`.
   - `store.py`: SQLite. `routes.py`: `/api/intel/*`.
 - `frontend/`: `app.js` runs the camera wall, `intel.js` the events,
   `pixel-art.js` the watching cameras. It shares the landing page's look.
+- `android/`: a phone app that ranks clips by itself. `core` is plain Kotlin (Blink,
+  detection, risk rules), `app` is the Android part. See `android/README.md`.
 - `docs/index.html`, `style.css`, `site.js`, `pixels.js`: the public landing page
   (GitHub Pages). `pixels.js` draws all its pixel art; fonts are in `docs/fonts/`.
   The app has its own copy of `pixels.js` and the fonts in `frontend/`, because
@@ -74,7 +80,8 @@ then the risk rules.
 - Care alerts are not an emergency alarm. Keep saying so in the app and docs, along
   with what they miss.
 - When you change a rule, update `tests/test_risk.py` and the rules in
-  `docs/intelligence.md`.
+  `docs/intelligence.md`, then the Android copy in `android/core`.
+  `tests/test_android_rules.py` checks that both agree.
 
 ### Security
 

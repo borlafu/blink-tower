@@ -52,6 +52,11 @@ cameras are also not built for continuous streaming, so Blink Tower combines:
 Built on [`blinkpy`](https://github.com/fronzbot/blinkpy), FastAPI and plain
 JavaScript with [`hls.js`](https://github.com/video-dev/hls.js). No build step.
 
+## On an Android phone
+
+There is a [prototype app](android/README.md) that ranks your recent clips on the
+phone itself, without a Raspberry Pi or computer.
+
 ## Requirements
 
 - Python 3.11+
