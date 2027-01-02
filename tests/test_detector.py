@@ -1,6 +1,8 @@
+import numpy as np
+import cv2
 import pytest
 
-from backend.intel.detector import Box, summarize
+from backend.intel.detector import Box, Detector, summarize
 from backend.intel.scene import Confidence, Person, PersonRole
 
 
@@ -34,3 +36,32 @@ def test_closer_look_cannot_make_a_clear_person_vanish():
         update={"people": [Person(role=PersonRole.DELIVERY, evidence="parcel")]})
     assert sure.merge(courier) is courier
     assert unsure.report.confidence is Confidence.LOW
+
+
+UPRIGHT = Box("person", 0.9, 0, 0, 40, 100)
+FLAT = Box("person", 0.35, 0, 0, 100, 40)
+
+
+@pytest.mark.parametrize("seen, turned, lying", [
+    ([UPRIGHT] * 12, None, False),
+    ([UPRIGHT] * 10 + [FLAT] * 2, None, True),
+    ([UPRIGHT] * 11 + [FLAT], None, False),  # Could be a misread.
+    ([FLAT] * 8 + [UPRIGHT] * 4, None, False),  # Back on their feet.
+    # Missed in the normal picture, found once it is turned.
+    ([None] * 12, UPRIGHT, True),
+    ([None] * 12, FLAT, False),  # A standing person, turned.
+    ([None] * 12, Box("person", 0.4, 0, 0, 40, 100), False),
+])
+def test_lying(tmp_path, seen, turned, lying):
+    detector, normal = Detector(tmp_path), iter(seen)
+
+    def detect(image):
+        found = next(normal) if image.shape[1] > image.shape[0] else turned
+        return [found] if found else []
+
+    detector._detect = detect
+    frame = cv2.imencode(".jpg", np.zeros((90, 160, 3), np.uint8))[1].tobytes()
+    sighting = detector.look([frame] * 12, find_lying=True)
+    assert sighting.lying is lying
+    if lying:
+        assert sighting.report.people and sighting.report.confidence is Confidence.HIGH

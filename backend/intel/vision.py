@@ -21,7 +21,8 @@ over, or work tools. Otherwise use unclear. Put what you saw in evidence.
 vehicles only if they move or someone uses them; leave out parked ones.
 - behaviours: list only what the frames show. Standing at a door for a moment is \
 at_door, not loitering. Winter clothing, a helmet or a medical mask is not \
-deliberately_hiding_face.
+deliberately_hiding_face. Use fallen when someone falls and stays down, or lies on \
+the floor or ground; resting on a bed or sofa is not fallen.
 - confidence: low when darkness, blur, distance or an obstruction means you could \
 be missing a person or misreading what they do.
 - summary: one plain sentence a homeowner can read at a glance.

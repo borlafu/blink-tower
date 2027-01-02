@@ -23,6 +23,7 @@ const CATEGORY_LABELS = {
   delivery: "Delivery",
   service_worker: "Service worker",
   unknown_person: "Unknown person",
+  possible_fall: "Possible fall",
   unanalyzed: "Needs a look",
 };
 
@@ -30,6 +31,12 @@ const ZONE_LABELS = {
   entry: "Entrance",
   private: "Private (indoors, back garden)",
   street: "Faces the street",
+};
+
+const CARE_LABELS = {
+  "": "No care alerts",
+  room: "Care: room",
+  way_out: "Care: way out",
 };
 
 const RISK_LABELS = { info: "Info", low: "Low", medium: "Medium", high: "High" };
@@ -45,6 +52,9 @@ const peopleEl = byId("people-list");
 const personForm = byId("person-form");
 const personMsg = byId("person-msg");
 const zonesEl = byId("zone-list");
+const careEl = byId("care");
+const careTest = byId("care-test");
+const careMsg = byId("care-msg");
 const dialog = byId("event-dialog");
 const dialogVideo = byId("event-video");
 const dialogMsg = byId("event-msg");
@@ -59,6 +69,7 @@ let showAll = false;
 let watcher = null;
 let zones = {};
 let cameraNames = [];
+let care = { cameras: {} };
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -83,7 +94,7 @@ function riskPill(event) {
 
 function title(event) {
   if (!event.category) return "Not analysed yet";
-  if (event.people.length) return event.people.join(", ");
+  if (event.category !== "possible_fall" && event.people.length) return event.people.join(", ");
   return CATEGORY_LABELS[event.category];
 }
 
@@ -240,6 +251,41 @@ function renderStatus(status) {
   statusEl.classList.toggle("problem", Boolean(status.error));
 }
 
+/** Who was last seen, recent alerts and what could stop them arriving. */
+function renderCare(state) {
+  care = state;
+  careEl.classList.toggle("hidden", !Object.keys(care.cameras).length);
+  byId("care-seen").textContent = care.last_seen
+    ? `Someone was last seen ${formatTime(care.last_seen)}.`
+    : "Nobody has been seen yet.";
+
+  const phoneEl = byId("care-phone");
+  phoneEl.textContent = care.phone
+    ? care.problem || "Alerts also go to your phone."
+    : "Alerts only show here. Set INTEL_NOTIFY_URL to get them on your phone.";
+  phoneEl.classList.toggle("problem", !care.phone || Boolean(care.problem));
+  careTest.classList.toggle("hidden", !care.phone);
+
+  byId("care-alerts").replaceChildren(
+    ...care.alerts.map((alert) => {
+      const row = element("li");
+      const late = alert.waiting ? " Not sent to your phone yet." : "";
+      row.append(element("strong", "", `${alert.title}.`), ` ${alert.message}${late}`);
+      return row;
+    })
+  );
+}
+
+careTest.addEventListener("click", async () => {
+  careMsg.textContent = "Sending…";
+  try {
+    await api("/api/intel/care/test", { method: "POST" });
+    careMsg.textContent = "Sent. Check that it reached your phone.";
+  } catch (err) {
+    careMsg.textContent = err.message;
+  }
+});
+
 async function refreshEvents() {
   try {
     const query = showReviewed.checked ? "?include_reviewed=true" : "";
@@ -250,6 +296,7 @@ async function refreshEvents() {
     zones = status.zones;
     events = found;
     renderStatus(status);
+    renderCare(status.care);
     renderEvents();
   } catch (err) {
     statusEl.textContent = err.message;
@@ -326,7 +373,27 @@ function renderZones() {
         }
       });
       label.appendChild(select);
-      return label;
+
+      const watch = element("select");
+      watch.setAttribute("aria-label", `Care alerts for ${camera}`);
+      Object.entries(CARE_LABELS).forEach(([value, text]) => {
+        const option = element("option", "", text);
+        option.value = value;
+        watch.appendChild(option);
+      });
+      watch.value = care.cameras[camera] || "";
+      watch.addEventListener("change", async () => {
+        try {
+          const body = { camera, watch: watch.value || null };
+          renderCare(await api("/api/intel/care", sendJson("PUT", body)));
+        } catch (err) {
+          watch.value = care.cameras[camera] || "";
+          statusEl.textContent = err.message;
+        }
+      });
+      const row = element("div", "camera-row");
+      row.append(label, watch);
+      return row;
     })
   );
 }
@@ -345,7 +412,9 @@ byId("intel-settings").addEventListener("toggle", async (event) => {
   } catch (_) {
     // Not logged in to Blink: the cameras seen in events are still listed.
   }
-  cameraNames = [...new Set([...names, ...Object.keys(zones)])].sort();
+  cameraNames = [
+    ...new Set([...names, ...Object.keys(zones), ...Object.keys(care.cameras)]),
+  ].sort();
   renderZones();
 });
 

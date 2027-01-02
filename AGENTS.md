@@ -34,6 +34,7 @@ stand-ins like those in `tests/`.
   - `vision.py`: the prompt and errors shared by the optional second look.
     Backends: `claude_plan_vision.py`, `claude_vision.py`, `ollama_vision.py`.
   - `scene.py`: what a model may report. `risk.py`: how that becomes a risk level.
+  - `care.py`: alerts for looking after someone. `notify.py`: sends them to a phone.
   - `store.py`: SQLite. `routes.py`: `/api/intel/*`.
 - `frontend/`: `app.js` runs the camera wall, `intel.js` the events,
   `pixel-art.js` the watching cameras. It shares the landing page's look.
@@ -53,6 +54,8 @@ then the risk rules.
 - Nothing goes to an AI service by default (`INTEL_PROVIDER=detector`). Anything
   that sends frames off the machine must be opt-in and described in
   `docs/intelligence.md`.
+- Phone alerts are opt-in text: a camera name and a time, never a picture or a
+  person's name. The ntfy address works like a password, so keep it out of errors.
 - Face matching stays local. Never ask a vision model who someone is.
 - Never add a Claude sign-in, or read, store or forward Claude plan credentials.
   `claude-plan` only runs the `claude` command its owner signed in to;
@@ -68,6 +71,8 @@ then the risk rules.
 - When unsure, rank higher: a clip that could not be analysed is Medium, not Low.
 - If the second look fails or hits its daily limit, still rank the clip from the
   on-device result.
+- Care alerts are not an emergency alarm. Keep saying so in the app and docs, along
+  with what they miss.
 - When you change a rule, update `tests/test_risk.py` and the rules in
   `docs/intelligence.md`.
 

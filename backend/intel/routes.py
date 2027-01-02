@@ -7,14 +7,17 @@ They sit behind the same access gate and CSRF rule as the rest of the API
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from .care import RECENT_ALERTS, Watch
 from .faces import FaceError
 from .models import ModelError
+from .notify import NotifyError
 from .pipeline import Pipeline
 from .risk import Category, Risk, Zone
 from .store import Event
@@ -67,6 +70,28 @@ def _event_json(event: Event, pipeline: Pipeline) -> dict:
     }
 
 
+def _care_json(pipeline: Pipeline) -> dict:
+    last_seen = pipeline.store.last_seen()
+    return {
+        "cameras": pipeline.store.care(),
+        "last_seen": last_seen.isoformat() if last_seen else None,
+        "quiet_hours": pipeline.settings.care_quiet_hours,
+        "phone": pipeline.care.notifier is not None,
+        "problem": pipeline.care.problem,
+        "alerts": [
+            {
+                "title": alert["title"],
+                "message": alert["message"],
+                "at": datetime.fromtimestamp(
+                    alert["created_at"], timezone.utc
+                ).isoformat(),
+                "waiting": bool(alert["waiting"]),
+            }
+            for alert in pipeline.store.recent_alerts(RECENT_ALERTS)
+        ],
+    }
+
+
 @router.get("/status")
 async def status(request: Request) -> dict:
     pipeline: Optional[Pipeline] = request.app.state.intel
@@ -87,6 +112,7 @@ async def status(request: Request) -> dict:
             ),
             "error": pipeline.last_error,
             "zones": pipeline.store.zones(),
+            "care": _care_json(pipeline),
         }
     )
 
@@ -197,3 +223,30 @@ class ZoneBody(BaseModel):
 async def set_zone(body: ZoneBody, pipeline: Pipeline = Depends(get_pipeline)) -> dict:
     pipeline.store.set_zone(body.camera, body.zone)
     return _ok(pipeline.store.zones())
+
+
+class CareBody(BaseModel):
+    camera: str
+    watch: Optional[Watch]
+
+
+@router.put("/care")
+async def set_care(body: CareBody, pipeline: Pipeline = Depends(get_pipeline)) -> dict:
+    watch = body.watch.value if body.watch else None
+    pipeline.store.set_care(body.camera, watch, datetime.now(timezone.utc))
+    return _ok(_care_json(pipeline))
+
+
+@router.post("/care/test")
+async def test_alert(pipeline: Pipeline = Depends(get_pipeline)) -> dict:
+    """Send a harmless alert, so that people find out now if it does not arrive."""
+
+    if pipeline.care.notifier is None:
+        raise IntelError("Set INTEL_NOTIFY_URL first, then restart Blink Tower.", 409)
+    try:
+        await pipeline.care.notifier.send(
+            "Blink Tower test", "Care alerts will arrive like this one.", 3
+        )
+    except NotifyError as exc:
+        raise IntelError(str(exc), 502) from exc
+    return _ok()

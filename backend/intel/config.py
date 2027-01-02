@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Mapping, Optional
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..config import PROJECT_ROOT, ConfigError
@@ -35,6 +36,7 @@ DEFAULT_FRAMES_PER_CLIP = 6
 # the expensive mistake here, so the default is stricter.
 DEFAULT_FACE_THRESHOLD = 0.45
 DEFAULT_NIGHT_HOURS = (22, 7)
+DEFAULT_CARE_QUIET_HOURS = 4.0
 
 _TRUE = frozenset({"1", "true", "yes", "on"})
 
@@ -55,6 +57,9 @@ class IntelSettings:
     face_threshold: float
     night_hours: tuple[int, int]  # (start, end) local hours; may wrap midnight.
     timezone: Optional[tzinfo]  # None means the machine's own timezone.
+    care_quiet_hours: float  # Daytime hours without seeing anyone before an alert.
+    notify_url: Optional[str]  # An ntfy topic; None means no phone alerts.
+    notify_token: Optional[str]
 
     def to_local(self, moment: datetime) -> datetime:
         return moment.astimezone(self.timezone)
@@ -110,6 +115,17 @@ def _provider_and_model(env: Mapping[str, str]) -> tuple[str, str]:
     return provider, model
 
 
+def _notify_url(raw: str) -> Optional[str]:
+    url = raw.strip()
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc or not parts.path.strip("/"):
+        # The address works like a password, so it is not repeated here.
+        raise ConfigError("INTEL_NOTIFY_URL must look like https://ntfy.sh/your-topic.")
+    return url
+
+
 def load_intel_settings(env: Mapping[str, str] = os.environ) -> IntelSettings:
     clips_dir = env.get("INTEL_CLIPS_DIR", "").strip()
     data_dir = env.get("INTEL_DATA_DIR", "").strip()
@@ -140,4 +156,9 @@ def load_intel_settings(env: Mapping[str, str] = os.environ) -> IntelSettings:
         ),
         night_hours=_night_hours(env.get("INTEL_NIGHT_HOURS", "")),
         timezone=_timezone(env.get("INTEL_TIMEZONE", "")),
+        care_quiet_hours=_number(
+            env, "INTEL_CARE_QUIET_HOURS", DEFAULT_CARE_QUIET_HOURS, 1
+        ),
+        notify_url=_notify_url(env.get("INTEL_NOTIFY_URL", "")),
+        notify_token=env.get("INTEL_NOTIFY_TOKEN", "").strip() or None,
     )

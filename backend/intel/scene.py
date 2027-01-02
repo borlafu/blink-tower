@@ -27,6 +27,7 @@ class Behaviour(StrEnum):
     FORCING_ENTRY = "forcing_entry"
     WEAPON = "weapon_visible"
     TAMPERING = "tampering_with_camera"
+    FALLEN = "fallen"
 
 
 class Confidence(StrEnum):

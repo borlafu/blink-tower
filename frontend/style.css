@@ -265,6 +265,28 @@ header > div {
   color: var(--muted);
 }
 
+/* ---------- Care ---------- */
+
+.care {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  box-shadow: inset 0 0 0 4px #35323c;
+}
+.care h3,
+.care p,
+.care ul {
+  margin: 0;
+}
+.care ul {
+  padding-left: 20px;
+}
+.care ul:empty {
+  display: none;
+}
+
 /* ---------- People and zones ---------- */
 
 .intel-settings {
@@ -294,6 +316,18 @@ header > div {
   justify-content: space-between;
   gap: 12px;
   padding: 6px 0;
+}
+.care-help {
+  margin-top: 10px;
+}
+.camera-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+.camera-row .zone {
+  flex: 1;
 }
 #person-form {
   display: grid;

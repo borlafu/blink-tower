@@ -24,8 +24,8 @@ from .vision import SYSTEM_PROMPT, VisionFailed, VisionUnavailable
 COMMAND = "claude"
 TIMEOUT_SECONDS = 180
 # Left out of the command's environment. An API key would be billed instead of
-# the plan, and the Blink password is none of its business.
-_WITHHELD = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "BLINK_")
+# the plan, and the Blink password and phone alert address are not its business.
+_WITHHELD = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "BLINK_", "INTEL_NOTIFY_")
 
 
 def _environment(env: Mapping[str, str]) -> dict[str, str]:

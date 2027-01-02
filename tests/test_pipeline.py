@@ -8,7 +8,8 @@ from backend.intel.detector import Box, summarize
 from backend.intel.models import ModelError
 from backend.intel.config import load_intel_settings
 from backend.intel.pipeline import MAX_ATTEMPTS, Pipeline
-from backend.intel.risk import Category
+from backend.intel.notify import NotifyError
+from backend.intel.risk import Category, Zone
 from backend.intel.scene import SceneReport
 from backend.intel.sources import ClipRef, SourceError
 from backend.intel.store import Store
@@ -38,13 +39,14 @@ class Source:
 
 class Detector:
     def __init__(self):
-        self.label, self.error = "person", None
+        self.label, self.error, self.lying = "person", None, False
 
-    def look(self, frames):
+    def look(self, frames, find_lying):
         assert len(frames) == 12 and all(f[:2] == b"\xff\xd8" for f in frames)
         if self.error:
             raise self.error
-        return summarize([[Box(self.label, 0.9, 0, 0, 10, 10)]] * len(frames))
+        return summarize([[Box(self.label, 0.9, 0, 0, 10, 10)]] * len(frames),
+                         [self.lying and find_lying] * 4)
 
 
 class Vision:
@@ -59,6 +61,16 @@ class Vision:
         return person_scene()
 
 
+class Phone:
+    def __init__(self):
+        self.sent, self.down = [], False
+
+    async def send(self, title, message, priority):
+        if self.down:
+            raise NotifyError("down")
+        self.sent.append((title, message, priority))
+
+
 class Faces:
     def match(self, frames, gallery):
         assert len(frames) > 2
@@ -71,7 +83,7 @@ def make(tmp_path, clip):
         settings = load_intel_settings(
             {"INTEL_DATA_DIR": str(tmp_path), "INTEL_NIGHT_HOURS": "0-0", **env})
         return Pipeline(settings, Store(tmp_path / "t.db"), Source(clip, list(keys)),
-                        Detector(), Vision(), Faces(), lambda: ["Front Door"])
+                        Detector(), Vision(), Faces(), lambda: ["Front Door"], Phone())
     return build
 
 
@@ -170,3 +182,53 @@ def test_correction(make):
     asyncio.run(pipe.run_once())
     pipe.correct(only(pipe), Category.MAIL_CARRIER)
     assert (only(pipe).category, only(pipe).risk) == ("mail_carrier", 1)
+
+
+def test_fall_reaches_the_phone_before_the_closer_look_and_only_once(make):
+    pipe = make()
+    pipe.store.set_care("Front Door", "room", NOON)
+    pipe._detector.lying = True
+    order = []
+
+    async def describe(frames):
+        order.append(len(pipe.care.notifier.sent))
+        return person_scene()
+
+    pipe._vision.describe = describe
+    asyncio.run(pipe.run_once())
+    pipe.store.requeue(only(pipe).id)
+    asyncio.run(pipe.run_once())
+    assert order == [1, 1]
+    ((title, message, priority),) = pipe.care.notifier.sent
+    assert (title, priority) == ("Possible fall", 5) and "Front Door" in message
+    assert (only(pipe).category, only(pipe).risk) == ("possible_fall", 3)
+
+
+def test_lying_down_is_ignored_on_other_cameras(make):
+    pipe = make()
+    pipe._detector.lying = True
+    asyncio.run(pipe.run_once())
+    assert only(pipe).category == "unknown_person" and not pipe.care.notifier.sent
+
+
+def test_way_out_at_night(make):
+    pipe = make(INTEL_NIGHT_HOURS="0-23", INTEL_TIMEZONE="UTC")
+    pipe._context = lambda event: (Zone.ENTRY, True)
+    pipe.store.add_face("Ana", b"1234")
+    pipe.store.set_care("Front Door", "way_out", NOON)
+    asyncio.run(pipe.run_once())
+    assert (only(pipe).category, only(pipe).risk) == ("known_person", 2)
+    ((title, message, _),) = pipe.care.notifier.sent
+    assert title == "Someone at the way out at night" and "Ana" not in message
+
+
+def test_only_a_clear_person_counts_as_seen(make):
+    pipe = make()
+    pipe.store.set_care("Front Door", "room", NOON)
+    pipe._detector.label = "cat"
+    asyncio.run(pipe.run_once())
+    assert pipe.store.last_seen() is None
+    pipe._detector.label = "person"
+    pipe.store.requeue(only(pipe).id)
+    asyncio.run(pipe.run_once())
+    assert abs(pipe.store.last_seen() - NOON) < timedelta(seconds=1)
