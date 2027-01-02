@@ -16,7 +16,7 @@ import {
   withHidden,
   withOrder,
 } from "./layout.js";
-import { enableDropZone } from "./reorder.js";
+import { pixelCamera } from "./pixel-art.js";
 import {
   clearTiles,
   createTile,
@@ -41,6 +41,13 @@ const auth2faEl = document.getElementById("auth-2fa");
 const loginBtn = document.getElementById("login-btn");
 const pinInput = document.getElementById("pin");
 const gridEl = document.getElementById("grid");
+
+pixelCamera(document.getElementById("header-camera"), {
+  radius: 15,
+  zoom: 2,
+  reach: 320,
+  colors: { shadow: "#cdc9c2" },
+});
 
 let layout = loadLayout();
 
@@ -141,6 +148,16 @@ function orderedCamerasOf(network) {
   return orderCameras(camerasOf(network), network, layout);
 }
 
+function countOf(cameras) {
+  return cameras.length === 1 ? "1 camera" : `${cameras.length} cameras`;
+}
+
+function showCameraCount(cameras) {
+  const places = camerasByNetwork.size;
+  statusEl.textContent =
+    places > 1 ? `${countOf(cameras)} in ${places} places` : countOf(cameras);
+}
+
 async function loadCameras() {
   statusEl.textContent = "Loading cameras…";
   const cameras = await api("/api/cameras");
@@ -158,7 +175,7 @@ async function renderAll(cameras) {
     statusEl.textContent = "No cameras found on this Blink account.";
     return;
   }
-  statusEl.textContent = `${cameras.length} camera(s) across your locations.`;
+  showCameraCount(cameras);
 
   camerasByNetwork.forEach((_, network) => renderSection(network));
 }
@@ -172,7 +189,6 @@ function renderSection(network) {
 
   const row = document.createElement("div");
   row.className = "grid";
-  enableDropZone(row);
 
   const tray = document.createElement("div");
   tray.className = "hidden-tray hidden";
@@ -277,8 +293,8 @@ function refreshSectionChrome(network) {
   const visibleCount = all.length - hiddenCameras.length;
 
   handles.title.textContent = hiddenCameras.length
-    ? `${network} · ${visibleCount} of ${all.length} camera(s) shown`
-    : `${network} · ${all.length} camera(s)`;
+    ? `${network}: ${visibleCount} of ${countOf(all)} shown`
+    : `${network}: ${countOf(all)}`;
 
   handles.tray.replaceChildren();
   if (!hiddenCameras.length) {
@@ -286,14 +302,9 @@ function refreshSectionChrome(network) {
     return;
   }
 
-  const label = document.createElement("span");
-  label.className = "tray-label";
-  label.textContent = "Hidden:";
-  handles.tray.appendChild(label);
-
   hiddenCameras.forEach((camera) => {
     const button = document.createElement("button");
-    button.className = "secondary chip";
+    button.className = "secondary";
     button.textContent = `Show ${camera.name}`;
     button.addEventListener("click", () => showCamera(network, camera.name));
     handles.tray.appendChild(button);
@@ -301,7 +312,7 @@ function refreshSectionChrome(network) {
 
   if (hiddenCameras.length > 1) {
     const showAll = document.createElement("button");
-    showAll.className = "secondary chip";
+    showAll.className = "secondary";
     showAll.textContent = "Show all";
     showAll.addEventListener("click", () => {
       hiddenCameras.forEach((camera) => showCamera(network, camera.name));
@@ -345,7 +356,7 @@ async function refreshMetadata() {
 
   camerasByNetwork = groupByNetwork(cameras);
   cameras.forEach((camera) => updateTile(camera));
-  statusEl.textContent = `${cameras.length} camera(s) across your locations.`;
+  showCameraCount(cameras);
   camerasByNetwork.forEach((_, network) => refreshSectionChrome(network));
 }
 

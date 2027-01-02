@@ -1,86 +1,115 @@
 "use strict";
 
-// Drag-and-drop tile reordering, scoped to one location grid.
+// Tile reordering by drag or arrow keys, scoped to one location grid.
 //
-// Uses native HTML5 drag events (no library). A tile is only draggable while the
-// pointer is held on its handle, so the live-view controls and text selection
-// keep working. Dragging is deliberately in-group only: the drop zone ignores a
-// drag whose tile does not belong to this grid, which makes a cross-location
-// drop a no-op instead of silently moving a camera to another location.
+// Uses pointer events, so a finger works as well as a mouse. A tile is moved only
+// by its handle, which keeps the live-view controls, scrolling and text selection
+// working. A tile never leaves its own grid, so a camera cannot end up in another
+// location.
+
+// Dragging this close to the top or bottom of the window scrolls the page.
+const SCROLL_EDGE_PX = 90;
+const SCROLL_STEP_PX = 10;
+
+const PREVIOUS_KEYS = ["ArrowLeft", "ArrowUp"];
+const NEXT_KEYS = ["ArrowRight", "ArrowDown"];
 
 /**
- * Find the tile that the dragged one should be inserted before.
- *
- * The grid wraps, so both axes matter: a pointer above a tile's middle, or left
- * of it on the same visual row, means "insert before this one". Returns null to
+ * Find the tile that the dragged one should be inserted before, or null to
  * append at the end.
+ *
+ * In a single column only the height of the pointer matters. In a grid that
+ * wraps, it is the first tile that ends below the pointer and has its middle to
+ * the right of it, or that starts on a later row.
  */
 function tileAfterPointer(container, clientX, clientY) {
+  const columns = getComputedStyle(container).gridTemplateColumns.split(" ").length;
   const candidates = [...container.querySelectorAll(".cell:not(.dragging)")];
   return (
     candidates.find((cell) => {
       const box = cell.getBoundingClientRect();
-      const aboveMiddle = clientY < box.top + box.height / 2;
+      if (columns === 1) return clientY < box.top + box.height / 2;
+      const onLaterRow = clientY < box.top;
       const sameRowAndLeft =
         clientY < box.bottom && clientX < box.left + box.width / 2;
-      return aboveMiddle || sameRowAndLeft;
+      return onLaterRow || sameRowAndLeft;
     }) || null
   );
 }
 
 /** Current camera order of a grid, read straight from the DOM. */
-export function tileOrder(container) {
+function tileOrder(container) {
   return [...container.querySelectorAll(".cell")].map((cell) => cell.dataset.camera);
 }
 
 /**
- * Make ``cell`` draggable by its ``handle``.
+ * Make ``cell`` movable by its ``handle``.
  *
- * ``onDropped`` is called once the drag finishes, with the grid's resulting
- * camera order, so the caller can persist it.
+ * The new order is previewed during the drag. ``onMoved`` is called once at the
+ * end, with the grid's resulting camera order, so the caller can persist it.
  */
-export function makeDraggable(cell, handle, onDropped) {
-  handle.addEventListener("mousedown", () => {
-    cell.draggable = true;
-  });
-  handle.addEventListener("mouseup", () => {
-    cell.draggable = false;
-  });
-
-  cell.addEventListener("dragstart", (event) => {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", cell.dataset.camera);
-    cell.classList.add("dragging");
-  });
-
-  cell.addEventListener("dragend", () => {
-    cell.draggable = false;
-    cell.classList.remove("dragging");
+export function makeDraggable(cell, handle, onMoved) {
+  handle.addEventListener("pointerdown", (down) => {
+    if (down.button !== 0 || cell.classList.contains("dragging")) return;
     const container = cell.parentElement;
-    if (container) onDropped(tileOrder(container));
+    const before = tileOrder(container).join("\n");
+    const point = { x: down.clientX, y: down.clientY };
+    const drag = new AbortController();
+    let frame = 0;
+
+    const place = () => {
+      const next = tileAfterPointer(container, point.x, point.y);
+      if (next !== cell.nextElementSibling) container.insertBefore(cell, next);
+    };
+    const scrollAtEdge = () => {
+      const up = point.y < SCROLL_EDGE_PX;
+      if (up || point.y > innerHeight - SCROLL_EDGE_PX) {
+        scrollBy(0, up ? -SCROLL_STEP_PX : SCROLL_STEP_PX);
+        place();
+      }
+      frame = requestAnimationFrame(scrollAtEdge);
+    };
+    const end = () => {
+      drag.abort();
+      cancelAnimationFrame(frame);
+      cell.classList.remove("dragging");
+      // The tile is gone if the camera list was reloaded during the drag.
+      if (!cell.isConnected) return;
+      if (tileOrder(container).join("\n") !== before) onMoved(tileOrder(container));
+    };
+    // On the window, because moving the tile in the page drops pointer capture.
+    const listen = (type, listener) =>
+      window.addEventListener(
+        type,
+        (event) => {
+          if (event.pointerId === down.pointerId) listener(event);
+        },
+        { signal: drag.signal }
+      );
+    listen("pointermove", (move) => {
+      if (!frame) {
+        cell.classList.add("dragging");
+        frame = requestAnimationFrame(scrollAtEdge);
+      }
+      point.x = move.clientX;
+      point.y = move.clientY;
+      place();
+    });
+    listen("pointerup", end);
+    listen("pointercancel", end);
   });
-}
 
-/**
- * Let tiles be dropped into ``container`` to reorder them.
- *
- * Reordering is previewed live during the drag; nothing is persisted here —
- * ``makeDraggable``'s ``onDropped`` does that on dragend.
- */
-export function enableDropZone(container) {
-  container.addEventListener("dragover", (event) => {
-    // Only react to a tile from this very grid: in-group reordering only.
-    const dragging = container.querySelector(".cell.dragging");
-    if (!dragging) return;
-
+  handle.addEventListener("keydown", (event) => {
+    const container = cell.parentElement;
+    if (PREVIOUS_KEYS.includes(event.key) && cell.previousElementSibling) {
+      container.insertBefore(cell, cell.previousElementSibling);
+    } else if (NEXT_KEYS.includes(event.key) && cell.nextElementSibling) {
+      container.insertBefore(cell.nextElementSibling, cell);
+    } else {
+      return;
+    }
     event.preventDefault();
-    const before = tileAfterPointer(container, event.clientX, event.clientY);
-    if (before === dragging) return;
-    container.insertBefore(dragging, before);
-  });
-
-  // Without a drop handler the browser animates the tile snapping back.
-  container.addEventListener("drop", (event) => {
-    if (container.querySelector(".cell.dragging")) event.preventDefault();
+    handle.focus();
+    onMoved(tileOrder(container));
   });
 }

@@ -8,6 +8,7 @@
 
 import { api, hide, show } from "./api.js";
 import { renderChips, renderDetails } from "./camera-meta.js";
+import { pixelIcon } from "./pixel-art.js";
 import { makeDraggable } from "./reorder.js";
 
 const MILLISECONDS_PER_SECOND = 1000;
@@ -58,13 +59,14 @@ function buildBar(camera) {
   const bar = document.createElement("div");
   bar.className = "bar";
 
-  const handle = document.createElement("span");
+  const handle = document.createElement("button");
+  handle.type = "button";
   handle.className = "drag-handle";
-  handle.textContent = "⠿";
-  handle.title = "Drag to reorder within this location";
-  handle.setAttribute("aria-hidden", "true");
+  handle.title = "Drag to reorder within this location, or use the arrow keys";
+  handle.setAttribute("aria-label", `Move ${camera.name}`);
+  handle.append(pixelIcon("drag"));
 
-  const label = document.createElement("span");
+  const label = document.createElement("h3");
   label.className = "name";
   label.textContent = camera.name;
 
@@ -162,7 +164,13 @@ export function createTile(camera, { onHide, onReorder }) {
     cell.remove();
     onHide(name);
   });
-  makeDraggable(cell, handle, onReorder);
+  // Safari reports the end of a live view here; hls.js does it in attachHls.
+  video.addEventListener("error", () => liveEnded(name));
+  makeDraggable(cell, handle, (names) => {
+    // Moving a playing video in the page pauses it.
+    if (state.live) video.play();
+    onReorder(names);
+  });
 
   startSnapshots(name);
   return cell;
@@ -220,6 +228,7 @@ async function toggleLive(name) {
 async function startLive(name) {
   const state = cells.get(name);
   state.err.textContent = "";
+  state.badge.textContent = "";
   state.liveBtn.disabled = true;
   state.liveBtn.textContent = "Starting…";
   try {
@@ -227,10 +236,10 @@ async function startLive(name) {
       method: "POST",
     });
     stopSnapshots(name);
-    attachHls(state, data.playlist);
+    attachHls(state, data.playlist, name);
     hide(state.img);
     show(state.video);
-    state.badge.textContent = "● LIVE";
+    state.badge.textContent = "LIVE";
     state.badge.classList.add("live");
     state.liveBtn.textContent = "Stop live";
     state.live = true;
@@ -242,7 +251,7 @@ async function startLive(name) {
   }
 }
 
-function attachHls(state, playlist) {
+function attachHls(state, playlist, name) {
   if (state.hls) {
     state.hls.destroy();
     state.hls = null;
@@ -253,7 +262,7 @@ function attachHls(state, playlist) {
     hls.attachMedia(state.video);
     hls.on(window.Hls.Events.MANIFEST_PARSED, () => state.video.play());
     hls.on(window.Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) state.err.textContent = "Live stream error.";
+      if (data.fatal) liveEnded(name);
     });
     state.hls = hls;
   } else {
@@ -276,6 +285,17 @@ async function releaseLive(state, name) {
   }
   state.video.removeAttribute("src");
   state.live = false;
+}
+
+/**
+ * Go back to snapshots when the stream ends by itself: the server stops it after
+ * a few minutes to spare the battery, and Blink can end it earlier.
+ */
+async function liveEnded(name) {
+  const state = cells.get(name);
+  if (!state || !state.live || state.liveBtn.disabled) return;
+  await stopLive(name);
+  state.badge.textContent = "Live view ended";
 }
 
 async function stopLive(name) {

@@ -35,9 +35,12 @@ stand-ins like those in `tests/`.
     Backends: `claude_plan_vision.py`, `claude_vision.py`, `ollama_vision.py`.
   - `scene.py`: what a model may report. `risk.py`: how that becomes a risk level.
   - `store.py`: SQLite. `routes.py`: `/api/intel/*`.
-- `frontend/`: `app.js` runs the camera wall, `intel.js` the events.
+- `frontend/`: `app.js` runs the camera wall, `intel.js` the events,
+  `pixel-art.js` the watching cameras. It shares the landing page's look.
 - `docs/index.html`, `style.css`, `site.js`, `pixels.js`: the public landing page
   (GitHub Pages). `pixels.js` draws all its pixel art; fonts are in `docs/fonts/`.
+  The app has its own copy of `pixels.js` and the fonts in `frontend/`, because
+  GitHub Pages serves only `docs/`. Change both; `tests/test_frontend.py` checks.
 
 Each clip goes through: fetch, detect on 12 frames, match faces if a person is
 visible and someone is enrolled, optional second look if a person is visible,

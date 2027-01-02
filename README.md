@@ -112,8 +112,8 @@ privacy, local clip access and running two Blink accounts.
 
 ## Arranging the grid
 
-- **Reorder:** grab a tile by the **⠿** handle in its title bar and drag it to a
-  new slot. Reordering is within a location — tiles do not move between Blink
+- **Reorder:** drag a tile by the **four-arrow** handle next to its name, with a
+  mouse or a finger, or focus the handle and use the arrow keys. Reordering is within a location — tiles do not move between Blink
   networks.
 - **Hide / show:** **Hide** removes a tile and **stops polling it**, so a camera
   you never watch costs no Blink cloud calls and no battery. Hidden cameras
@@ -193,4 +193,5 @@ python -m pytest
 ## License
 
 MIT — see [LICENSE](LICENSE). The vendored `frontend/vendor/hls.min.js` is
-Apache-2.0; see [frontend/vendor/README.md](frontend/vendor/README.md).
+Apache-2.0; see [frontend/vendor/README.md](frontend/vendor/README.md). The fonts
+in `frontend/fonts/` and `docs/fonts/` are under the SIL Open Font License.

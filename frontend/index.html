@@ -3,16 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Blink Tower — live Blink cameras</title>
+    <title>Blink Tower</title>
+    <link rel="icon" href="/static/icon.png" />
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
     <header>
-      <h1>Blink Tower</h1>
-      <p id="status" class="status"></p>
-      <div class="rates">
-        <label class="rate">
-          Indoor (USB)
+      <canvas id="header-camera" aria-hidden="true"></canvas>
+      <div>
+        <h1>Blink Tower</h1>
+        <p id="status" role="status"></p>
+      </div>
+      <div class="rates" role="group" aria-label="How often to refresh">
+        <label>
+          Plugged in
           <select id="rate-usb">
             <option value="3">3s</option>
             <option value="5" selected>5s</option>
@@ -20,8 +24,8 @@
             <option value="30">30s</option>
           </select>
         </label>
-        <label class="rate">
-          Outdoor (battery)
+        <label>
+          On battery
           <select id="rate-battery">
             <option value="30">30s</option>
             <option value="60" selected>1m</option>
@@ -34,7 +38,7 @@
 
     <!-- One-time auth panel (shown only when login / 2FA is needed). -->
     <section id="auth" class="auth hidden">
-      <p id="auth-msg"></p>
+      <p id="auth-msg" role="status"></p>
       <div id="auth-login">
         <button id="login-btn">Connect to Blink</button>
       </div>
@@ -45,17 +49,23 @@
       </form>
     </section>
 
-    <!-- Motion events, ranked by risk (shown only when clip analysis is on). -->
-    <section id="intel" class="intel hidden" aria-label="Motion events">
-      <div class="intel-bar">
-        <h2>Events to review</h2>
-        <p id="intel-status" class="status" role="status"></p>
-        <label class="rate">
-          <input type="checkbox" id="intel-reviewed" /> Show reviewed
-        </label>
+    <!-- Motion clips, ranked by risk (shown only when clip analysis is on). -->
+    <section id="intel" class="intel hidden" aria-labelledby="intel-heading">
+      <div class="watch">
+        <canvas id="intel-camera" aria-hidden="true"></canvas>
+        <div>
+          <h2 id="intel-heading">Clips to review</h2>
+          <p id="intel-tally"></p>
+          <p id="intel-status" class="muted" role="status"></p>
+          <label class="check">
+            <input type="checkbox" id="intel-reviewed" /> Show reviewed
+          </label>
+        </div>
       </div>
-      <div id="intel-events" class="events"></div>
-      <p id="intel-empty" class="muted hidden">Nothing to review.</p>
+      <div class="clips">
+        <div id="intel-events" class="events"></div>
+        <button id="intel-more" class="secondary hidden" type="button"></button>
+      </div>
 
       <details id="intel-settings" class="intel-settings">
         <summary>People and camera zones</summary>
@@ -91,14 +101,12 @@
 
     <dialog id="event-dialog" aria-labelledby="event-title">
       <div class="event-head">
-        <span id="event-risk"></span>
-        <h2 id="event-title"></h2>
+        <h2><span id="event-risk"></span> <span id="event-title"></span></h2>
         <button id="event-close" class="secondary" type="button">Close</button>
       </div>
+      <p id="event-reasons"></p>
       <video id="event-video" controls muted playsinline></video>
       <p id="event-when" class="muted"></p>
-      <p id="event-summary"></p>
-      <ul id="event-reasons"></ul>
       <p id="event-msg" class="muted" role="status"></p>
       <div class="event-actions">
         <label>
@@ -114,8 +122,9 @@
 
     <main id="grid" class="locations"></main>
 
-    <!-- hls.js stays a classic script: app code reads it as window.Hls. -->
+    <!-- Classic scripts: app code reads window.Hls and the globals in pixels.js. -->
     <script src="/static/vendor/hls.min.js"></script>
+    <script src="/static/pixels.js"></script>
     <script type="module" src="/static/app.js"></script>
   </body>
 </html>

@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from backend.intel.risk import Category, Risk, Zone, assess, is_night
+from backend.intel.risk import Category, Risk, Zone, assess, corrected, is_night
 from backend.intel.scene import Behaviour, Confidence, Person, PersonRole, SceneReport
 
 
@@ -56,6 +56,21 @@ def test_assess(report, known, zone, night, category, risk):
     result = assess(report, known, zone, night)
     assert (result.category, result.risk) == (category, risk)
     assert result.reasons
+
+
+@pytest.mark.parametrize(
+    "zone, night, place",
+    [
+        (Zone.PRIVATE, False, "in a private zone"),
+        (Zone.ENTRY, True, "at an entrance at night"),
+        (Zone.STREET, False, "on a street camera by day"),
+    ],
+)
+def test_stranger_reasons_say_where(zone, night, place):
+    assert assess(scene(UNCLEAR), [], zone, night).reasons == (
+        "a person was not recognised", place)
+    assert corrected(Category.UNKNOWN_PERSON, zone, night).reasons == (
+        "corrected by you", place)
 
 
 @pytest.mark.parametrize(
