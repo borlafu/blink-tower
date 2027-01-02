@@ -36,6 +36,8 @@ stand-ins like those in `tests/`.
   - `scene.py`: what a model may report. `risk.py`: how that becomes a risk level.
   - `store.py`: SQLite. `routes.py`: `/api/intel/*`.
 - `frontend/`: `app.js` runs the camera wall, `intel.js` the events.
+- `docs/index.html`, `style.css`, `site.js`, `pixels.js`: the public landing page
+  (GitHub Pages). `pixels.js` draws all its pixel art; fonts are in `docs/fonts/`.
 
 Each clip goes through: fetch, detect on 12 frames, match faces if a person is
 visible and someone is enrolled, optional second look if a person is visible,

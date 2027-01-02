@@ -1,43 +1,55 @@
+<a href="https://borlafu.github.io/blink-tower/"><img src="docs/img/banner.gif" alt="Blink Tower: every camera, one wall. Three pixel art security cameras look around on a white tiled wall." width="100%"></a>
+
 # Blink Tower
 
-**Every camera. One wall.** —
-[borlafu.github.io/blink-tower](https://borlafu.github.io/blink-tower/)
+Watch **all your Blink cameras at once** from a small app on your own machine,
+and let it put the motion clips that matter at the top.
 
-Self-hosted web app to watch **all your Blink cameras at once**, side by side,
-grouped by location.
+**[See the site](https://borlafu.github.io/blink-tower/)** ·
+[Quick start](#setup) · [Clip analysis](docs/intelligence.md) ·
+[Safe deployment](deploy/README.md)
 
-## How it works (and the Blink reality)
+![The Blink Tower app: motion events ranked from High to Low above the camera wall](docs/img/app.png)
 
-Blink has **no local API** — even though your cameras are on your wifi, every
-request goes through Blink's cloud and needs your Blink account credentials
-(plus a one-time 2FA pin). Blink battery cameras are also not built for
-continuous streaming. So this app is a **hybrid**:
+_The app with made-up cameras and drawn scenes._
 
-- **Snapshot grid (default):** every camera shown side by side, **grouped by
-  location** (one group per Blink sync module / network). Cameras are split by
-  power source — **USB/indoor** (Blink Mini) vs **battery/outdoor** — and the two
-  groups refresh at independent rates chosen in the UI header (USB default 5s;
-  battery default 1 min, to spare the battery). Reliable, near-live.
-  Each tile shows what Blink reports about the camera: online state, model,
-  battery level and state, wifi and sync-module signal, temperature and motion
-  setting, with serial, firmware and last motion clip under **Details**.
-- **Live view (on demand):** a per-camera "Go live" button opens Blink's real
-  video stream. Blink uses a proprietary Immedia protocol over TLS (not RTSP);
-  blinkpy speaks it, and `ffmpeg` repackages the MPEG-TS into browser HLS.
-  Best-effort — Blink caps sessions (~5 min) and it drains the camera battery,
-  so each session has a hard timeout and an explicit Stop.
+## What it does
+
+| | |
+| --- | --- |
+| **One wall** | Every camera side by side, grouped by location. Drag to reorder, hide what you never watch. |
+| **Two refresh speeds** | Plugged-in cameras every 5 seconds, battery cameras every minute. Change either in the header. |
+| **Live view** | Blink's real video stream for one camera at a time, with a hard timeout to spare the battery. |
+| **Camera details** | Battery, signal, temperature, motion setting, firmware and last motion clip. |
+| **Ranked clips** (new, optional) | Finds people, animals and vehicles in motion clips and lists the riskiest first, with reasons. |
+| **Known faces** (new, optional) | Recognises the people you enrol. Matching stays on your machine. |
+| **Second look** (new, optional) | Your Claude plan, a Claude API key or a local model can recognise couriers and odd behaviour. |
+
+Clip analysis is new and has not yet been tested with real Blink clips or on a
+Raspberry Pi.
+
+## How it works
+
+Blink has **no local API**. Even though your cameras are on your wifi, the camera
+wall and live view go through Blink's cloud and need your Blink account. Battery
+cameras are also not built for continuous streaming, so Blink Tower combines:
+
+- **Snapshots (default).** Each camera is refreshed on a timer, a few seconds
+  behind.
+- **Live view (on demand).** **Go live** opens Blink's own stream, a proprietary
+  protocol (Immedia) over TLS, and `ffmpeg` turns it into browser HLS. Blink caps
+  sessions at about 5 minutes and streaming drains the battery, so each session
+  has a hard timeout and a **Stop live** button.
 
   > Note: blinkpy 0.25.9's live-stream reader has a framing bug that delivers
   > zero video ([fronzbot/blinkpy#1262](https://github.com/fronzbot/blinkpy/issues/1262));
   > `backend/blinkpy_patches.py` patches it at startup.
 
-- **Clip analysis (optional):** motion clips are searched for people,
-  animals and vehicles on your own machine, checked against the faces of people you enrolled, and listed by risk.
-  See [docs/intelligence.md](docs/intelligence.md).
+- **Clip analysis (optional).** Motion clips are searched on your own machine, then
+  fixed rules set the risk level.
 
-Built on [`blinkpy`](https://github.com/fronzbot/blinkpy) (auth, snapshots,
-liveview) + FastAPI + a vanilla JS frontend using
-[`hls.js`](https://github.com/video-dev/hls.js).
+Built on [`blinkpy`](https://github.com/fronzbot/blinkpy), FastAPI and plain
+JavaScript with [`hls.js`](https://github.com/video-dev/hls.js). No build step.
 
 ## Requirements
 
@@ -79,15 +91,23 @@ snapshots.
 
 ## Clip analysis
 
-Off by default. Add `INTEL_ENABLED=1` to `.env` and restart.
+Off by default. Add `INTEL_ENABLED=1` to `.env` and restart. Events then appear
+above the camera wall, riskiest first. Open **People and camera zones** to enrol
+your household and mark private areas.
 
-Events then appear above the camera wall, riskiest first. Open **People and
-camera zones** to enrol your household and mark private areas.
+| Risk | For example |
+| --- | --- |
+| **High** | Someone unknown in a private zone, or at an entrance at night |
+| **Medium** | Someone unknown at an entrance by day, or a clip too dark to judge |
+| **Low** | People you enrolled, animals, vehicles |
+| **Info** | Nothing of interest |
 
-Everything runs on your own machine, and it is light enough for a Raspberry Pi 4
-or 5. To also recognise couriers and suspicious behaviour, you can connect your
-own Claude plan, a Claude API key or a local model on a stronger computer.
-[docs/intelligence.md](docs/intelligence.md) covers setup, the risk rules,
+It is designed to be light enough for a Raspberry Pi 4 or 5. By default no frames
+go to an AI service. They go to Anthropic only if you connect your Claude plan or a
+Claude API key. It helps you sort clips and is not an alarm, so keep Blink's own
+notifications on.
+
+[docs/intelligence.md](docs/intelligence.md) covers setup, all the risk rules,
 privacy, local clip access and running two Blink accounts.
 
 ## Arranging the grid
