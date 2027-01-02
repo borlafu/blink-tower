@@ -1,489 +1,254 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Blink Tower — every camera, one wall</title>
+    <title>Blink Tower: every camera, one wall</title>
     <meta
       name="description"
-      content="Self-hosted dashboard for all your Blink cameras: one wall grouped by location, drag-to-reorder tiles, live camera info, and live view on demand. MIT licensed."
+      content="Self-hosted wall for all your Blink cameras, with optional on-device clip analysis that ranks motion by risk. Open source, MIT licensed."
     />
-    <link rel="stylesheet" href="style.css" />
-    <link rel="icon" href="data:," />
-    <meta property="og:title" content="Blink Tower — every camera, one wall" />
+    <meta property="og:title" content="Blink Tower: every camera, one wall" />
     <meta
       property="og:description"
-      content="Self-hosted dashboard for all your Blink cameras, grouped by location, with live view on demand."
+      content="Self-hosted wall for all your Blink cameras, with optional on-device clip analysis that ranks motion by risk."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://borlafu.github.io/blink-tower/" />
+    <meta property="og:image" content="https://borlafu.github.io/blink-tower/img/social.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="img/icon.png" />
+    <link rel="preload" href="fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <!-- Tagline alternates, kept for easy swapping:
-         "Every Blink camera. One wall. One glance."
-         "Every camera on one wall — running on your own machine." -->
-
-    <header class="topbar">
-      <div class="wrap">
-        <span class="brand">Blink Tower</span>
-        <nav aria-label="Sections">
-          <a href="#features">Features</a>
-          <a href="#gallery">Gallery</a>
-          <a href="#how">How it works</a>
-          <a href="#quick-start">Quick start</a>
-          <a href="#security">Security</a>
-          <a href="https://github.com/borlafu/blink-tower">GitHub</a>
-        </nav>
+    <header class="hero wall">
+      <nav class="wrap" aria-label="Main">
+        <a class="brand" href="#top">Blink Tower</a>
+        <a class="wide" href="#clips-heading">Clips</a>
+        <a class="wide" href="#features">Features</a>
+        <a class="wide" href="#security">Security</a>
+        <a href="#quick-start">Quick start</a>
+        <a href="https://github.com/borlafu/blink-tower">GitHub</a>
+      </nav>
+      <div class="wrap hero-body" id="top">
+        <div>
+          <h1>Every camera.<br />One wall.</h1>
+          <p>
+            Watch all your Blink cameras side by side from a small app on your own machine. Turn on clip
+            analysis and it also puts the motion clips that matter at the top.
+          </p>
+          <div class="buttons">
+            <a class="button" href="#quick-start">Set it up</a>
+            <a class="button plain" href="https://github.com/borlafu/blink-tower">View on GitHub</a>
+          </div>
+        </div>
+        <div class="cameras" aria-hidden="true">
+          <canvas id="cam-main"></canvas>
+          <canvas id="cam-a"></canvas>
+          <canvas id="cam-b"></canvas>
+          <canvas id="cam-c"></canvas>
+        </div>
       </div>
     </header>
 
     <main>
-      <section class="hero">
+      <section class="dark" aria-labelledby="clips-heading">
         <div class="wrap">
-          <h1>Every camera. One wall.</h1>
+          <h2 id="clips-heading">Who just walked past?</h2>
           <p class="lede">
-            Self-hosted dashboard for <strong>all</strong> your Blink cameras —
-            grouped by location, arranged how you like, with live view one click
-            away.
+            Each motion clip gets a risk level and the reasons for it, and the riskiest come first. Tap a clip
+            to see what Blink Tower would say.
           </p>
-          <p class="honesty">
-            Blink has no local API. Blink Tower talks to Blink's cloud with your
-            own account, then serves the result from a small app on your own
-            machine. It does not make your cameras local, and it is not
-            affiliated with Amazon or Blink.
-          </p>
-          <p class="cta">
-            <a class="btn" href="#quick-start">Quick start</a>
-            <a class="btn secondary" href="https://github.com/borlafu/blink-tower"
-              >View on GitHub</a
-            >
+          <div class="demo">
+            <canvas id="cam-demo" aria-hidden="true"></canvas>
+            <div id="verdict"></div>
+            <ul id="clips" aria-label="Example clips"></ul>
+          </div>
+          <noscript
+            ><p>
+              The example clips need JavaScript. The risk rules are in the
+              <a href="https://github.com/borlafu/blink-tower/blob/main/docs/intelligence.md"
+                >clip analysis guide</a
+              >.
+            </p></noscript
+          >
+          <p class="note">
+            These scenes and events are made up. Clip analysis is off until you turn it on. It is new and has
+            not yet been tested with real Blink clips or on a Raspberry Pi. It helps you sort clips and is not
+            an alarm, so keep Blink's own notifications on.
           </p>
         </div>
       </section>
 
-      <section aria-labelledby="warning-heading" style="padding-top: 0">
+      <section class="wall" id="features" aria-labelledby="features-heading">
         <div class="wrap">
-          <div class="callout">
+          <h2 id="features-heading">What is on the wall</h2>
+          <p class="lede">One page for every camera, with no tapping through an app.</p>
+          <ul class="signs">
+            <li>
+              <canvas data-icon="wall" aria-hidden="true"></canvas>
+              <h3>Grouped by location</h3>
+              <p>One section for each sync module, so home and the garden house stay apart.</p>
+            </li>
+            <li>
+              <canvas data-icon="clock" aria-hidden="true"></canvas>
+              <h3>Two refresh speeds</h3>
+              <p>
+                Plugged-in cameras update every 5 seconds and battery ones every minute. Change either from
+                the header.
+              </p>
+            </li>
+            <li>
+              <canvas data-icon="live" aria-hidden="true"></canvas>
+              <h3>Live view on demand</h3>
+              <p>Open the real video stream of one camera. It stops by itself to spare the battery.</p>
+            </li>
+            <li>
+              <canvas data-icon="drag" aria-hidden="true"></canvas>
+              <h3>Arrange it your way</h3>
+              <p>Drag tiles into the order you like. Your browser remembers it.</p>
+            </li>
+            <li>
+              <canvas data-icon="hide" aria-hidden="true"></canvas>
+              <h3>Hidden means idle</h3>
+              <p>A camera you hide is no longer polled, so the wall stops using its battery.</p>
+            </li>
+            <li>
+              <canvas data-icon="bat" aria-hidden="true"></canvas>
+              <h3>The details Blink hides</h3>
+              <p>Battery, signal, temperature, firmware and last motion for every camera.</p>
+            </li>
+          </ul>
+          <figure>
+            <picture>
+              <source media="(max-width: 640px)" srcset="img/app-phone.png" width="1170" height="2280" />
+              <img
+                src="img/app.png"
+                width="2400"
+                height="1800"
+                loading="lazy"
+                alt="The Blink Tower app: a row of motion events ranked from High to Low, above the camera wall with tiles for each location."
+              />
+            </picture>
+            <figcaption>The app itself, showing made-up cameras and drawn scenes.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="red" id="how" aria-labelledby="how-heading">
+        <div class="wrap halves">
+          <div>
+            <h2 id="how-heading">Analysis stays home by default</h2>
             <p>
-              <strong class="callout-title" id="warning-heading"
-                >Read this before you expose it</strong
-              >
-              Blink Tower has <strong>no login of its own</strong> — it refuses
-              every request that did not come from the machine it runs on. To
-              reach it from another device you put a password-protected reverse
-              proxy or a VPN in front of it.
-              <a href="#security">Two ready-made recipes below.</a>
+              Detection and face matching run on your own machine. Frames go to Anthropic only if you connect
+              your Claude plan or an API key, and names and face data never do.
             </p>
           </div>
+          <ol class="steps">
+            <li>
+              <canvas data-spr="cat" aria-hidden="true"></canvas>Detect people, animals and moving vehicles
+            </li>
+            <li>
+              <canvas data-spr="ana" aria-hidden="true"></canvas>Match faces against the people you enrolled
+            </li>
+            <li>
+              <canvas data-spr="courier" aria-hidden="true"></canvas>Take an optional second look with Claude
+              or a local model, to recognise couriers and odd behaviour
+            </li>
+            <li>
+              <canvas data-spr="stranger" aria-hidden="true"></canvas>Rank with fixed rules, never a model's
+              opinion
+            </li>
+          </ol>
         </div>
       </section>
 
-      <section id="features" aria-labelledby="features-heading">
-        <div class="wrap">
-          <h2 id="features-heading">What it does</h2>
-          <p class="section-lede">
-            One page, every camera, no tapping through an app one device at a
-            time.
-          </p>
-
-          <ul class="cards">
-            <li class="card">
-              <h3>Every camera on one wall</h3>
-              <p>
-                All your cameras side by side, grouped automatically by Blink
-                location — one section per sync module, so "Home" and "Garden
-                House" stay separate.
-              </p>
-            </li>
-
-            <li class="card">
-              <h3>Two refresh clocks</h3>
-              <p>
-                Wired indoor cameras refresh fast (5s by default); battery
-                cameras refresh slowly (1 minute by default) to spare the
-                battery. Both rates are dropdowns in the header, not config
-                files.
-              </p>
-            </li>
-
-            <li class="card">
-              <h3>Arrange it your way</h3>
-              <p>
-                Drag a tile by its handle to reorder it within its location, and
-                hide any tile you never watch. Your layout is remembered per
-                browser.
-              </p>
-            </li>
-
-            <li class="card">
-              <h3>Hidden means idle</h3>
-              <p>
-                Hiding a camera stops polling it — no Blink cloud requests, no
-                battery drain. If it was streaming, the live session is released
-                on the server too.
-              </p>
-            </li>
-
-            <li class="card">
-              <h3>The details Blink hides</h3>
-              <p>
-                Each tile shows online state, model, battery state and voltage,
-                wifi and sync-module signal, temperature and the motion setting.
-                Serial, firmware, camera id and last motion clip sit under
-                <em>Details</em>.
-              </p>
-              <p>
-                Signal and battery readings use Blink's own undocumented scales,
-                so they render as bars with the raw value on hover — never an
-                invented percentage.
-              </p>
-            </li>
-
-            <li class="card">
-              <h3>Live view on demand</h3>
-              <p>
-                <em>Go live</em> opens Blink's real video stream — a proprietary
-                Immedia protocol over TLS, repackaged into browser-friendly HLS
-                by <code>ffmpeg</code>. Every session has a hard timeout and an
-                explicit stop, because streaming drains the battery.
-              </p>
-            </li>
-
-            <li class="card">
-              <h3>Nothing stored server-side</h3>
-              <p>
-                Your tile order and hidden cameras live in your browser's
-                <code>localStorage</code>. The app keeps no user database, no
-                accounts, no history.
-              </p>
-            </li>
-
-            <li class="card">
-              <h3>Small and boring on purpose</h3>
-              <p>
-                FastAPI plus vanilla JavaScript. No bundler, no framework, no
-                build step, one vendored library. MIT licensed — read the whole
-                thing in an afternoon.
-              </p>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <section id="gallery" aria-labelledby="gallery-heading">
-        <div class="wrap">
-          <h2 id="gallery-heading">What it looks like</h2>
-          <p class="section-lede">
-            These are illustrations of the interface, not screenshots — every
-            camera view is a placeholder, and the camera names are made up. No
-            real footage appears on this page.
-          </p>
-
-          <ul class="gallery">
-            <li>
-              <figure>
-                <img
-                  src="img/gallery-grid.svg"
-                  alt="The grid: two location sections holding five camera tiles, each with metadata chips and Go live and Hide buttons. One tile shows a red LIVE badge."
-                  width="800"
-                  height="520"
-                />
-                <figcaption>
-                  Every camera in one view, grouped by location. One tile is
-                  streaming live.
-                </figcaption>
-              </figure>
-            </li>
-
-            <li>
-              <figure>
-                <img
-                  src="img/gallery-tile.svg"
-                  alt="A single tile close up showing chips for online state, model, battery voltage, wifi and sync signal, temperature and motion, with the Details panel expanded to show model, firmware, serial, battery voltage and last motion clip."
-                  width="800"
-                  height="520"
-                />
-                <figcaption>
-                  One tile, everything Blink will tell you about the camera.
-                </figcaption>
-              </figure>
-            </li>
-
-            <li>
-              <figure>
-                <img
-                  src="img/gallery-reorder.svg"
-                  alt="A tile being dragged, drawn semi-transparent with a dashed blue outline, while a dashed drop zone opens between the two remaining tiles."
-                  width="800"
-                  height="420"
-                />
-                <figcaption>
-                  Drag by the handle to reorder within a location.
-                </figcaption>
-              </figure>
-            </li>
-
-            <li>
-              <figure>
-                <img
-                  src="img/gallery-hidden.svg"
-                  alt="A location heading reading two of three cameras shown, two visible tiles, and a tray below offering Show Patio and Show all buttons, with a note that hidden cameras stop being polled."
-                  width="800"
-                  height="420"
-                />
-                <figcaption>
-                  Hide what you never watch; bring it back from the tray.
-                </figcaption>
-              </figure>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <section id="how" aria-labelledby="how-heading">
-        <div class="wrap">
-          <h2 id="how-heading">How it works</h2>
-          <p class="section-lede">
-            Blink is a cloud service. Even though your cameras sit on your wifi,
-            there is no local API — every request goes through Blink's servers
-            and needs your Blink account. Blink's battery cameras are also not
-            built for continuous streaming. So Blink Tower is a hybrid.
-          </p>
-
-          <ul class="cards">
-            <li class="card">
-              <span class="tagline-chip">Default</span>
-              <h3>Snapshot grid</h3>
-              <p>
-                The app asks Blink for a fresh still from each camera on a timer
-                you choose, and lays them all out side by side. Reliable,
-                near-live, easy on batteries — a few seconds behind reality
-                rather than true video.
-              </p>
-            </li>
-
-            <li class="card">
-              <span class="tagline-chip">On demand</span>
-              <h3>Live view</h3>
-              <p>
-                Press <em>Go live</em> and the backend opens Blink's real stream
-                and hands it to your browser as HLS. Best effort: Blink caps
-                sessions at around five minutes and it drains the camera, so
-                there is a hard timeout and an explicit stop.
-              </p>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <section id="quick-start" aria-labelledby="quick-start-heading">
-        <div class="wrap">
-          <h2 id="quick-start-heading">Quick start</h2>
-          <p class="section-lede">
-            Python 3.10 or newer. <code>ffmpeg</code> is only needed for live
-            view — snapshots work without it.
-          </p>
-
-          <pre><code>git clone https://github.com/borlafu/blink-tower.git
+      <section class="wall" id="quick-start" aria-labelledby="quick-start-heading">
+        <div class="wrap halves">
+          <div>
+            <h2 id="quick-start-heading">Quick start</h2>
+            <p>You need Python 3.11 or newer, and <code>ffmpeg</code> for live view and clip analysis.</p>
+            <p>
+              Open the page, choose <strong>Connect to Blink</strong> and enter the pin Blink emails you. Your
+              cameras then appear by location.
+            </p>
+            <p>
+              For clip analysis, add <code>INTEL_ENABLED=1</code> to <code>.env</code> and restart. The
+              <a href="https://github.com/borlafu/blink-tower/blob/main/docs/intelligence.md"
+                >clip analysis guide</a
+              >
+              covers the rest.
+            </p>
+          </div>
+          <div>
+            <pre id="commands" tabindex="0">
+git clone https://github.com/borlafu/blink-tower.git
 cd blink-tower
-
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-
 cp .env.example .env
-# edit .env: set BLINK_USERNAME and BLINK_PASSWORD
-
+# edit .env: BLINK_USERNAME and BLINK_PASSWORD
 uvicorn backend.main:app --no-proxy-headers
-# then open http://localhost:8000</code></pre>
-
-          <p class="section-lede">On first launch:</p>
-          <ol class="steps">
-            <li>Click <strong>Connect to Blink</strong>.</li>
-            <li>
-              Blink emails you a <strong>2FA pin</strong> — type it into the app.
-            </li>
-            <li>
-              The session is cached locally, so the pin is only needed
-              <strong>once</strong>.
-            </li>
-            <li>
-              Your cameras appear grouped by location and start refreshing.
-            </li>
-          </ol>
-
-          <div class="callout">
-            <p>
-              <strong class="callout-title">Before you go further</strong>
-              The default bind is <code>127.0.0.1</code> — local only, which is
-              the safe configuration. If you are thinking about reaching it from
-              outside the house, read the next section first.
-            </p>
+# then open http://localhost:8000</pre>
+            <button class="button" id="copy" type="button">Copy commands</button>
           </div>
         </div>
       </section>
 
-      <section id="security" aria-labelledby="security-heading">
+      <section class="dark" id="security" aria-labelledby="security-heading">
         <div class="wrap">
-          <h2 id="security-heading">Security — before you publish it</h2>
-          <p class="section-lede">
-            Blink Tower is built for single-user use on your own machine. That is
-            not a disclaimer to skip; it is the design point. Here is exactly
-            what is missing and what to do about it.
+          <h2 id="security-heading">Before you open the door</h2>
+          <p class="lede">
+            Blink Tower has no login of its own. It refuses every request that does not come from the machine
+            it runs on. To reach it from another device, put one of these in front.
           </p>
-
-          <ul class="risks">
+          <ul class="doors">
             <li>
-              <strong>No login of its own.</strong> There is no password owned by
-              the app. Instead it <strong>refuses any request that did not come
-              from the machine it runs on</strong>, so authentication is the job
-              of the proxy or VPN you put in front. Whoever gets through that
-              layer sees the cameras.
-            </li>
-
-            <li class="handled">
-              <strong>Already handled: loopback is enforced, not suggested.</strong>
-              The gate checks the peer address of every request — including the
-              live-video segments under <code>/hls</code> — so starting the server
-              with <code>--host 0.0.0.0</code> no longer quietly exposes anything.
-              It fails closed with a <code>403</code>.
-            </li>
-
-            <li>
-              <strong>Do not port-forward it.</strong> Ever. Use a VPN
-              (Tailscale/WireGuard) or a reverse proxy that asks for a password.
-              And do not run <code>tailscale funnel</code> — that publishes the
-              service to the public internet.
-            </li>
-
-            <li>
-              <strong>Start uvicorn with <code>--no-proxy-headers</code>.</strong>
-              Uvicorn turns proxy headers on by default and then replaces the peer
-              address with <code>X-Forwarded-For</code> — which makes every
-              proxied client look remote and get refused. Never pair proxy headers
-              with <code>--forwarded-allow-ips '*'</code>: that lets anyone spoof a
-              loopback address and walk through the gate.
-            </li>
-
-            <li class="handled">
-              <strong>Already handled: CSRF.</strong> State-changing API calls
-              must carry a custom header, which cannot be sent cross-origin
-              without a preflight the app never grants. This matters even behind a
-              proxy password, because browsers cache basic-auth credentials and
-              attach them to cross-site requests.
-            </li>
-
-            <li>
-              <strong>Error messages are verbose on purpose.</strong> Upstream
-              Blink failure text is passed straight through to the client to
-              make local debugging possible. That is useful at home and a
-              needless information leak anywhere else.
-            </li>
-
-            <li>
-              <strong>Your Blink credentials are real credentials.</strong> They
-              come from the environment only, never hardcoded. Both
-              <code>.env</code> and the cached session file are gitignored — do
-              not commit them. The session file holds your Blink password and
-              refresh tokens and is written owner-only
-              (<code>0600</code>).
-            </li>
-
-            <li class="handled">
-              <strong>Already handled: untrusted names.</strong> Camera names
-              arrive from the Blink cloud, so they are sanitized before being
-              used as filesystem paths and rendered as text rather than markup —
-              no path traversal, no cross-site scripting.
-            </li>
-
-            <li class="handled">
-              <strong>Already handled: no server-side user data.</strong> Your
-              layout preferences never leave your browser, and the app keeps no
-              accounts, sessions or history of its own.
-            </li>
-          </ul>
-
-          <h3 style="margin-top: 1.75rem">Deploying it safely</h3>
-          <p class="section-lede">
-            Two recipes ship in the repo under
-            <code>deploy/</code>. Pick by the threat you care about.
-          </p>
-
-          <ul class="cards">
-            <li class="card">
-              <span class="tagline-chip">Quickest</span>
               <h3>Docker Compose</h3>
               <p>
-                <code>docker compose up --build -d</code> brings up the app plus a
-                password-protected Caddy in front of it. The app's own port is
-                never published, and the proxy shares its network namespace so the
-                loopback rule still holds.
-              </p>
-              <p>
-                Ships with a default password for verification and publishes only
-                on <code>127.0.0.1</code>, so it is not reachable from your network
-                until you change both.
+                The app and a password-protected proxy in one command. Change the default password before you
+                open it to your network.
               </p>
             </li>
-
-            <li class="card">
-              <span class="tagline-chip">LAN</span>
-              <h3>Caddy with a password and HTTPS</h3>
-              <p>
-                Caddy becomes the only listener, asks for a password
-                (<code>basic_auth</code>) and terminates TLS. HTTPS matters even at
-                home: without it that password crosses your wifi in cleartext,
-                where any other device on the network can read it.
-              </p>
-              <p>
-                Protects against other devices and guests on your own network —
-                not just the internet.
-              </p>
+            <li>
+              <h3>Caddy on your network</h3>
+              <p>A password and HTTPS, so guests and other devices at home cannot look in.</p>
             </li>
-
-            <li class="card">
-              <span class="tagline-chip">Remote</span>
-              <h3>Tailscale</h3>
+            <li>
+              <h3>Tailscale from anywhere</h3>
               <p>
-                <code>tailscale serve --bg --https=443 localhost:8000</code> gives
-                you a real certificate on a private hostname, reachable only from
-                your own devices. No open ports, no public DNS.
-              </p>
-              <p>
-                Honest caveat: Tailscale authenticates the <em>device</em>. A
-                stolen phone that is still on your tailnet is access, so use device
-                approval and key expiry.
+                Reachable only from your own devices, with no open ports. A stolen phone still counts as
+                yours, so use device approval.
               </p>
             </li>
           </ul>
-
-          <p class="section-lede" style="margin-top: 1.25rem">
-            Short version: keep the app on loopback and reach it through a VPN, or
-            a reverse proxy that asks for a password. Never a bare port on the
-            internet.
+          <p class="note">
+            Never forward a port to it, and never run <code>tailscale funnel</code>. Your
+            <code>.env</code> and session file hold your Blink password, so keep them private. The
+            <a href="https://github.com/borlafu/blink-tower/blob/main/deploy/README.md">deployment guide</a>
+            has all three setups.
           </p>
         </div>
       </section>
 
-      <section id="limitations" aria-labelledby="limitations-heading">
+      <section class="wall" id="limitations" aria-labelledby="limitations-heading">
         <div class="wrap">
-          <h2 id="limitations-heading">Honest limitations</h2>
-          <ul class="plain">
+          <h2 id="limitations-heading">What it cannot do</h2>
+          <ul class="limits">
             <li>
-              Snapshots are near-live — a few seconds behind — not continuous
-              video.
+              <strong>Skip Blink's cloud.</strong> Blink has no local API, so the wall and live view stop when
+              Blink is down.
+            </li>
+            <li><strong>Show constant video.</strong> The wall uses snapshots, a few seconds behind.</li>
+            <li>
+              <strong>Promise live view.</strong> Blink can end a stream early or refuse it when a camera is
+              busy.
             </li>
             <li>
-              Live view depends on Blink's undocumented live endpoint. It can
-              end early or fail outright if a camera is busy or offline; the app
-              reports the error and falls back to snapshots.
-            </li>
-            <li>
-              Blink's cloud is mandatory. If Blink is down or your account is
-              locked, there is nothing a local app can do about it.
-            </li>
-            <li>
-              Layout is per browser. A different browser or device starts from
-              the default arrangement.
+              <strong>See everything.</strong> Analysis can miss people who are far away, hidden or in deep
+              shadow.
             </li>
           </ul>
         </div>
@@ -493,16 +258,17 @@ uvicorn backend.main:app --no-proxy-headers
     <footer>
       <div class="wrap">
         <p>
-          <a href="https://github.com/borlafu/blink-tower">Blink Tower on GitHub</a>
-          — MIT licensed. The vendored <code>hls.js</code> is Apache-2.0. Built
-          on <a href="https://github.com/fronzbot/blinkpy">blinkpy</a>.
+          <a href="https://github.com/borlafu/blink-tower">Blink Tower</a> is MIT licensed and built on
+          <a href="https://github.com/fronzbot/blinkpy">blinkpy</a>.
         </p>
-        <p class="disclaimer">
-          Not affiliated with, endorsed by, or sponsored by Amazon or Blink.
-          "Blink" is a trademark of its respective owner. All interface images on
-          this page are illustrations containing no real camera footage.
+        <p>
+          Not affiliated with, endorsed by, or sponsored by Amazon or Blink. "Blink" is a trademark of its
+          respective owner.
         </p>
       </div>
     </footer>
+
+    <script src="pixels.js"></script>
+    <script src="site.js"></script>
   </body>
 </html>
