@@ -11,14 +11,16 @@ from typing import Any, Callable, Optional, Protocol, Sequence
 
 from ..blink_client import BlinkError
 from .claude_plan_vision import ClaudePlanVision
+from .care import Care, Watch
 from .config import IntelSettings
 from .detector import Detector, Sighting
 from .faces import FaceMatcher
 from .frames import FrameError, face_frames, scene_frames
 from .risk import Category, Zone, assess, corrected, is_night, unanalyzed
 from .models import ModelError
+from .notify import Notifier
 from .ollama_vision import OllamaVision
-from .scene import SceneReport
+from .scene import Behaviour, Confidence, SceneReport
 from .sources import (
     BlinkSource,
     ClipRef,
@@ -35,7 +37,7 @@ DETECTOR_FRAMES = 12  # About 20 seconds of work on a Raspberry Pi 4.
 
 
 class SceneDetector(Protocol):
-    def look(self, frames: Sequence[bytes]) -> Sighting: ...
+    def look(self, frames: Sequence[bytes], find_lying: bool) -> Sighting: ...
 
 
 class Vision(Protocol):
@@ -52,10 +54,12 @@ class Pipeline:
         vision: Optional[Vision],
         faces: FaceMatcher,
         camera_names: Callable[[], list[str]],
+        notifier: Optional[Notifier] = None,
     ) -> None:
         self.settings = settings
         self.store = store
         self.faces = faces
+        self.care = Care(settings, store, notifier)
         self._source = source
         self._detector = detector
         self._vision = vision
@@ -87,11 +91,17 @@ class Pipeline:
     async def _loop(self) -> None:
         while True:
             self._wake.clear()
+            started = datetime.now(timezone.utc)
             try:
                 await self.run_once()
             except Exception as exc:  # noqa: BLE001 - the worker must survive
                 self.last_error = f"Clip analysis hit an unexpected error: {exc}"
                 print(f"[blink-tower] {self.last_error}")
+            try:
+                # Runs even when the check above failed: that is worth an alert too.
+                await self.care.check(started, datetime.now(timezone.utc))
+            except Exception as exc:  # noqa: BLE001 - the worker must survive
+                print(f"[blink-tower] Care alerts hit an unexpected error: {exc}")
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), self.settings.poll_seconds)
 
@@ -114,6 +124,7 @@ class Pipeline:
             hours=min(self.settings.lookback_hours, self.settings.retention_days * 24)
         )
         error: Optional[str] = None
+        unchecked = False  # Whether some clip could not be looked at.
         refs: dict[str, ClipRef] = {}
         try:
             refs = {ref.key: ref for ref in await self._source.list_clips(since)}
@@ -123,17 +134,20 @@ class Pipeline:
                 self.store.add_clip(ref.key, camera, ref.recorded_at)
             self.last_checked = now
         except (SourceError, BlinkError) as exc:
-            error = str(exc)
+            error, unchecked = str(exc), True
 
         for event in self.store.pending():
             try:
                 problem = await self._process(event, refs.get(event.clip_key), since)
                 error = problem or error
             except ModelError as exc:
-                error = str(exc)  # Affects every clip; try again next poll.
+                # Affects every clip; try again next poll.
+                error, unchecked = str(exc), True
                 break
             except SourceError as exc:
-                error = str(exc)
+                error, unchecked = str(exc), True
+        if not unchecked:
+            self.care.all_checked(datetime.now(timezone.utc))
         self.last_error = error
 
     def _expire(self, now: datetime) -> None:
@@ -141,6 +155,7 @@ class Pipeline:
         for event_id in self.store.delete_before(cutoff):
             self.clip_path(event_id).unlink(missing_ok=True)
             self.thumb_path(event_id).unlink(missing_ok=True)
+        self.store.delete_alerts_before(cutoff)
 
     def _today(self) -> str:
         return self.settings.to_local(datetime.now(timezone.utc)).date().isoformat()
@@ -171,10 +186,17 @@ class Pipeline:
             finally:
                 partial.unlink(missing_ok=True)
 
+        watch = self.store.care().get(event.camera)
         try:
             frames = await scene_frames(clip, DETECTOR_FRAMES)
             self.thumb_path(event.id).write_bytes(frames[len(frames) // 2])
-            sighting = await asyncio.to_thread(self._detector.look, frames)
+            sighting = await asyncio.to_thread(
+                self._detector.look, frames, watch is not None
+            )
+            if sighting.lying:
+                # Before the slower steps: minutes matter here.
+                await self.care.fall(event)
+                self.thumb_path(event.id).write_bytes(frames[-1])
             matched = await self._match_faces(clip, sighting)
         except FrameError as exc:
             if self.store.add_attempt(event.id) >= MAX_ATTEMPTS:
@@ -191,8 +213,20 @@ class Pipeline:
                 problem = str(exc)
         names = [p["name"] for p in self.store.people() if p["id"] in matched]
 
+        if sighting.lying and Behaviour.FALLEN not in scene.behaviours:
+            scene = scene.model_copy(
+                update={"behaviours": [Behaviour.FALLEN, *scene.behaviours]}
+            )
         zone, night = self._context(event)
-        result = assess(scene, names, zone, night)
+        way_out = watch == Watch.WAY_OUT
+        result = assess(scene, names, zone, night, way_out)
+        if watch is not None:
+            if Behaviour.FALLEN in scene.behaviours:
+                await self.care.fall(event)  # Sent once, even if seen twice.
+            if names or (scene.people and scene.confidence is not Confidence.LOW):
+                self.store.saw_person(event.camera, event.recorded_at)
+                if way_out and night:
+                    await self.care.way_out(event)
         if problem:
             result = replace(
                 result, reasons=(*result.reasons, f"no closer look: {problem}")
@@ -255,4 +289,9 @@ def build_pipeline(settings: IntelSettings, client: Any) -> Pipeline:
         vision=build_vision(settings),
         faces=FaceMatcher(settings.data_dir / "models", settings.face_threshold),
         camera_names=client.camera_names,
+        notifier=(
+            Notifier(settings.notify_url, settings.notify_token)
+            if settings.notify_url
+            else None
+        ),
     )

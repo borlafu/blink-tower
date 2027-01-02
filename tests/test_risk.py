@@ -48,6 +48,9 @@ UNCLEAR, MAIL, COURIER = PersonRole.UNCLEAR, PersonRole.MAIL_CARRIER, PersonRole
          Category.MAIL_CARRIER, Risk.HIGH),
         (scene(UNCLEAR, behaviours=[Behaviour.WEAPON]), ["Ana"], Zone.ENTRY, False,
          Category.KNOWN_PERSON, Risk.HIGH),
+        # Ana on the floor is not a harmless known person.
+        (scene(UNCLEAR, behaviours=[Behaviour.FALLEN]), ["Ana"], Zone.ENTRY, False,
+         Category.POSSIBLE_FALL, Risk.HIGH),
         (scene(animals=["cat"], confidence=Confidence.LOW), [], Zone.ENTRY, True,
          Category.ANIMAL, Risk.MEDIUM),
     ],
@@ -80,3 +83,9 @@ def test_stranger_reasons_say_where(zone, night, place):
 )
 def test_is_night(hour, hours, expected):
     assert is_night(datetime(2026, 1, 1, hour), hours) is expected
+
+
+@pytest.mark.parametrize("night, risk", [(True, Risk.MEDIUM), (False, Risk.LOW)])
+def test_known_person_at_the_way_out(night, risk):
+    result = assess(scene(UNCLEAR), ["Ana"], Zone.ENTRY, night, way_out=True)
+    assert (result.category, result.risk) == (Category.KNOWN_PERSON, risk)

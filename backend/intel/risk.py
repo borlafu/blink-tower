@@ -31,6 +31,7 @@ class Category(StrEnum):
     DELIVERY = "delivery"
     SERVICE_WORKER = "service_worker"
     UNKNOWN_PERSON = "unknown_person"
+    POSSIBLE_FALL = "possible_fall"
     UNANALYZED = "unanalyzed"
 
 
@@ -94,9 +95,16 @@ def _place(zone: Zone, night: bool) -> str:
 
 
 def assess(
-    scene: SceneReport, known_people: Sequence[str], zone: Zone, night: bool
+    scene: SceneReport,
+    known_people: Sequence[str],
+    zone: Zone,
+    night: bool,
+    way_out: bool = False,
 ) -> Assessment:
-    """Rank one clip. ``known_people`` are names matched by local face matching."""
+    """Rank one clip. ``known_people`` are names matched by local face matching.
+
+    ``way_out`` marks a door that someone in care should not use alone at night.
+    """
 
     reasons: list[str] = []
     # A matched face is proof of a person even if the scene report missed them.
@@ -129,6 +137,9 @@ def assess(
     elif known_people:
         category, risk = Category.KNOWN_PERSON, Risk.LOW
         reasons.append(f"recognised {', '.join(known_people)}")
+        if way_out and night:
+            risk = Risk.MEDIUM
+            reasons.append("but they are at the way out at night")
     elif scene.animals:
         category, risk = Category.ANIMAL, Risk.LOW
         reasons.append(f"only animals: {', '.join(scene.animals)}")
@@ -148,6 +159,9 @@ def assess(
     if suspicious and category is not Category.KNOWN_PERSON:
         risk = Risk(min(risk + 1, Risk.HIGH))
         reasons = suspicious + reasons
+    if Behaviour.FALLEN in behaviours:
+        category, risk = Category.POSSIBLE_FALL, Risk.HIGH
+        reasons = ["someone is lying down and may have fallen", *reasons]
 
     if scene.confidence is Confidence.LOW and risk < Risk.MEDIUM:
         risk = Risk.MEDIUM
@@ -171,6 +185,7 @@ _CORRECTED_RISK: dict[Category, Optional[Risk]] = {
     Category.MAIL_CARRIER: Risk.LOW,
     Category.DELIVERY: Risk.LOW,
     Category.SERVICE_WORKER: Risk.LOW,
+    Category.POSSIBLE_FALL: Risk.HIGH,
     Category.UNKNOWN_PERSON: None,  # Depends on where and when.
 }
 

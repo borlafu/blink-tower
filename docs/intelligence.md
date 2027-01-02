@@ -27,9 +27,11 @@ ones that matter at the top of the page. It is off until you set
 | Someone unknown on a street camera | Low by day, medium at night |
 | Forcing entry, climbing, a weapon, tampering with the camera * | Always high |
 | Lingering, trying a handle, peering in, taking a parcel, hiding their face * | One level higher (not applied when everyone is enrolled) |
+| Someone lying down on a care camera, or a fall seen by the second model * | Always high |
+| Someone you enrolled at a "way out" care camera at night | Medium |
 | Too dark or blurred to be sure, or analysis failed | At least medium |
 
-\* Needs the optional second model. Without it, a courier is an unknown person.
+\* Needs the optional second model (the lying-down check does not). Without it, a courier is an unknown person.
 
 Each event lists the reasons for its level. You can correct the category, which
 changes that event only.
@@ -133,6 +135,66 @@ A Pi is a poor fit for this step. In one
 [published test](https://learnopencv.com/vlm-on-edge-devices/) a 3-billion-parameter
 model took 145 seconds to read one image on a Pi 5, and overheated on another task.
 
+## Looking after someone
+
+Care alerts help a family keep an eye on an older relative. They are off until you
+choose cameras under **People, camera zones and care**. Only use them with the
+person's agreement, and tell carers and visitors about the cameras.
+
+**This is not an emergency alarm.** It can miss a fall, and a warning comes minutes
+late. Keep a pendant, watch or phone that can call for help within the person's
+reach.
+
+| Alert | When | Camera setting |
+| --- | --- | --- |
+| Possible fall | Someone is lying down at the end of a clip | Room or way out |
+| Nobody seen for a while | No care camera has seen a person for 4 daytime hours | Room or way out |
+| Someone at the way out at night | Anyone is seen there during night hours | Way out |
+| Care alerts are not working | Some clips could not be checked for an hour | Any |
+
+Change the 4 hours with `INTEL_CARE_QUIET_HOURS`, and the night with
+`INTEL_NIGHT_HOURS`. Enrol the person, or an indoor camera marked as a private zone
+will rank them as a stranger.
+
+### What it can miss
+
+- **Falls Blink does not record.** Blink records when something moves. Nothing is
+  recorded out of view, while a camera is disarmed or offline, or during the 10 to
+  60 seconds it
+  [waits between clips](https://support.blinkforhome.com/en_US/camera-settings/new-device-layout-settings).
+  Someone lying still may not start a new clip, so the quiet alert is the only
+  backstop, hours later.
+- **Falls the model does not recognise.** Someone lying towards or away from the
+  camera, partly hidden, far away or in the dark, or who ends up sitting. Someone who
+  gets up before the clip ends is left out on purpose.
+- **Anything while Blink Tower is off.** If its machine, internet or power fails, no
+  alert can be sent. Nothing tells you that either.
+
+It also raises false alarms: lying on a bed or sofa, exercise, or a child playing on
+the floor look the same. Point care cameras at hallways, kitchens and bathroom doors
+instead of beds and sofas.
+
+**How late?** The clip has to end (up to 60 seconds), then Blink Tower polls every
+minute by default and analyses the clip. Checking for someone lying down adds up to
+eight detector passes, so allow about 35 seconds a clip on a Pi 4. That makes roughly
+two to three minutes, longer if clips are queuing. For the shortest wait set
+`INTEL_POLL_SECONDS=30` and a short clip length in the Blink app.
+
+This has not been tested on real falls. Try it: lie down in view of each care camera
+and see whether the alert arrives.
+
+### Alerts on your phone
+
+1. Install [ntfy](https://ntfy.sh) on your phone and subscribe to a topic with a long
+   random name.
+2. Set `INTEL_NOTIFY_URL=https://ntfy.sh/<that name>` in `.env` and restart.
+3. Press **Send a test alert**.
+
+Each alert holds its type, the camera name and the time. It never holds a picture or
+anyone's name. It passes through ntfy's server, and anyone who knows the topic name can
+read it, so keep that name secret or run your own ntfy server (`INTEL_NOTIFY_TOKEN`
+sets an access token). An alert that fails to send is tried again at every check.
+
 ## Two Blink accounts
 
 Cameras on one Blink account appear together, whichever way each location stores
@@ -142,6 +204,8 @@ started with `python -m backend.main`. The copies do not share events or enrolle
 people.
 
 ## What leaves your machine
+
+Care alerts leave it as short texts, only if you set `INTEL_NOTIFY_URL`.
 
 By default, nothing is sent to an AI service. Blink's cloud still handles clips as
 described above, and the detection and face models (about 75 MB) are downloaded
@@ -172,6 +236,6 @@ check your local rules on cameras that see the street.
 
 ## Next steps
 
-1. Push notifications for high-risk events.
+1. Phone alerts for other high-risk events, not only care alerts.
 2. Enrol a person straight from a clip, which matches better than a portrait.
 3. Learn regular visitors and usual times per camera.

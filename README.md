@@ -24,6 +24,7 @@ _The app with made-up cameras and drawn scenes._
 | **Ranked clips** (new, optional) | Finds people, animals and vehicles in motion clips and lists the riskiest first, with reasons. |
 | **Known faces** (new, optional) | Recognises the people you enrol. Matching stays on your machine. |
 | **Second look** (new, optional) | Your Claude plan, a Claude API key or a local model can recognise couriers and odd behaviour. |
+| **Care alerts** (new, optional) | Possible falls, long quiet spells and doors used at night, sent to your phone. A help for family, not an emergency alarm. |
 
 Clip analysis is new and has not yet been tested with real Blink clips or on a
 Raspberry Pi.

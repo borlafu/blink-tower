@@ -60,3 +60,16 @@ def test_remote_clients_are_refused(start):
     with start(True):
         remote = TestClient(main.app, client=("192.168.1.9", 1))
         assert remote.get("/api/intel/events").status_code == 403
+
+
+def test_care(start):
+    with start(True) as http:
+        def put(watch):
+            return http.put("/api/intel/care", json={"camera": "Hall", "watch": watch})
+
+        assert put("room").json()["data"]["cameras"] == {"Hall": "room"}
+        care = http.get("/api/intel/status").json()["data"]["care"]
+        assert (care["phone"], care["last_seen"], care["alerts"]) == (False, None, [])
+        assert put("garden").status_code == 422
+        assert http.post("/api/intel/care/test").status_code == 409
+        assert put(None).json()["data"]["cameras"] == {}

@@ -40,6 +40,21 @@ CREATE TABLE IF NOT EXISTS faces (
     template BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS zones (camera TEXT PRIMARY KEY, zone TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS care (
+    camera TEXT PRIMARY KEY,
+    watch TEXT NOT NULL,
+    since REAL NOT NULL,
+    last_seen REAL
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    priority INTEGER NOT NULL,
+    waiting INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, clips INTEGER NOT NULL);
 """
 
@@ -236,6 +251,81 @@ class Store:
             "ON CONFLICT (camera) DO UPDATE SET zone = excluded.zone",
             (camera, zone.value),
         )
+
+
+    # Care alerts
+
+    def care(self) -> dict[str, str]:
+        """How each camera in care is watched: see ``care.Watch``."""
+
+        return {r["camera"]: r["watch"] for r in self._all("SELECT * FROM care")}
+
+    def set_care(self, camera: str, watch: Optional[str], now: datetime) -> None:
+        if watch is None:
+            self._run("DELETE FROM care WHERE camera = ?", (camera,))
+            return
+        self._run(
+            "INSERT INTO care (camera, watch, since) VALUES (?, ?, ?) "
+            "ON CONFLICT (camera) DO UPDATE SET watch = excluded.watch",
+            (camera, watch, now.timestamp()),
+        )
+
+    def saw_person(self, camera: str, moment: datetime) -> None:
+        self._run(
+            "UPDATE care SET last_seen = MAX(COALESCE(last_seen, 0), ?) WHERE camera = ?",
+            (moment.timestamp(), camera),
+        )
+
+    def last_seen(self) -> Optional[datetime]:
+        """When any care camera last saw someone."""
+
+        return self._latest("SELECT MAX(last_seen) AS moment FROM care")
+
+    def nobody_since(self) -> Optional[datetime]:
+        """Like ``last_seen``, but counts from switching a camera on if that is later."""
+
+        return self._latest(
+            "SELECT MAX(MAX(since, COALESCE(last_seen, 0))) AS moment FROM care"
+        )
+
+    def _latest(self, sql: str) -> Optional[datetime]:
+        moment = self._all(sql)[0]["moment"]
+        return None if moment is None else datetime.fromtimestamp(moment, timezone.utc)
+
+    def add_alert(
+        self, key: str, title: str, message: str, priority: int, send: bool
+    ) -> bool:
+        """Record an alert once per key; returns False when it already exists."""
+
+        cursor = self._run(
+            "INSERT OR IGNORE INTO alerts "
+            "(key, created_at, title, message, priority, waiting) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (key, datetime.now(timezone.utc).timestamp(), title, message, priority, send),
+        )
+        return cursor.rowcount == 1
+
+    def waiting_alerts(self) -> list[dict]:
+        """Alerts not yet sent to the phone, most urgent first."""
+
+        return [
+            dict(row)
+            for row in self._all(
+                "SELECT * FROM alerts WHERE waiting = 1 ORDER BY priority DESC, id"
+            )
+        ]
+
+    def alert_sent(self, alert_id: int) -> None:
+        self._run("UPDATE alerts SET waiting = 0 WHERE id = ?", (alert_id,))
+
+    def recent_alerts(self, limit: int) -> list[dict]:
+        return [
+            dict(row)
+            for row in self._all("SELECT * FROM alerts ORDER BY id DESC LIMIT ?", (limit,))
+        ]
+
+    def delete_alerts_before(self, moment: datetime) -> None:
+        self._run("DELETE FROM alerts WHERE created_at < ?", (moment.timestamp(),))
 
 
 def _event(row: sqlite3.Row) -> Event:

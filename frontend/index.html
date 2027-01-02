@@ -63,12 +63,24 @@
         </div>
       </div>
       <div class="clips">
+        <section id="care" class="care hidden" aria-labelledby="care-heading">
+          <h3 id="care-heading">Care</h3>
+          <p id="care-seen"></p>
+          <p id="care-phone"></p>
+          <ul id="care-alerts"></ul>
+          <p class="muted">
+            Not an emergency alarm. It can miss a fall, and alerts come minutes later.
+            Keep a pendant, watch or phone within reach of the person.
+          </p>
+          <button id="care-test" class="secondary hidden" type="button">Send a test alert</button>
+          <span id="care-msg" class="muted" role="status"></span>
+        </section>
         <div id="intel-events" class="events"></div>
         <button id="intel-more" class="secondary hidden" type="button"></button>
       </div>
 
       <details id="intel-settings" class="intel-settings">
-        <summary>People and camera zones</summary>
+        <summary>People, camera zones and care</summary>
         <div class="intel-columns">
           <div>
             <h3>People you know</h3>
@@ -88,10 +100,16 @@
             <p id="person-msg" class="muted" role="status"></p>
           </div>
           <div>
-            <h3>Camera zones</h3>
+            <h3>Camera zones and care</h3>
             <p class="muted">
               A stranger in a private zone is always high risk. One on a street
               camera is low risk by day.
+            </p>
+            <p class="muted care-help">
+              Care alerts help you look after someone who agrees to it. Choose
+              <b>room</b> for possible falls and long quiet spells, and <b>way out</b>
+              to also hear about anyone at that door at night. Avoid cameras that see
+              a bed or sofa: lying down there looks like a fall.
             </p>
             <div id="zone-list"></div>
           </div>

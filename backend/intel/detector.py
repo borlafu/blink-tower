@@ -2,14 +2,15 @@
 
 Runs the YOLOX-S object detector through OpenCV on the CPU, light enough for a
 Raspberry Pi. It knows common object types only: it cannot tell a courier from
-any other person, or see what someone is doing.
+any other person, or see what someone is doing. The one exception is a person lying
+down, which shows in the shape of their outline.
 """
 
 from __future__ import annotations
 
 import threading
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -33,6 +34,11 @@ CERTAIN = 0.5
 # A vehicle found in the same place in most frames is parked.
 SAME_PLACE_IOU = 0.6
 PARKED_SHARE = 0.5
+# Someone lying down is clearly wider than tall. Only the end of the clip counts:
+# who is back on their feet by then got up. Two frames rule out a single misread.
+LYING_SHAPE = 1.3
+LYING_FRAMES = 4
+LYING_MINIMUM = 2
 
 PERSON = "person"
 # COCO class numbers. Large wild animals are usually a misread pet or fox.
@@ -55,6 +61,7 @@ class Box:
 @dataclass(frozen=True)
 class Sighting:
     report: SceneReport
+    lying: bool = False  # Only looked for when asked.
 
     def merge(self, closer: SceneReport) -> SceneReport:
         """Keep a person the detector was sure of even if the closer look missed them."""
@@ -73,6 +80,10 @@ def _iou(a: Box, b: Box) -> float:
     return shared / (a.width * a.height + b.width * b.height - shared)
 
 
+def _is_lying(box: Box) -> bool:
+    return box.label == PERSON and box.width >= box.height * LYING_SHAPE
+
+
 def _is_parked(box: Box, frames: Sequence[Sequence[Box]]) -> bool:
     # Any vehicle label counts: the same van can read as car, then truck.
     places = sum(
@@ -89,8 +100,15 @@ def _count(number: int, noun: str, plural: Optional[str] = None) -> str:
     return f"1 {noun}" if number == 1 else f"{number} {plural or noun + 's'}"
 
 
-def summarize(frames: Sequence[Sequence[Box]]) -> Sighting:
-    """Combine the detections of all frames into one report."""
+def summarize(
+    frames: Sequence[Sequence[Box]], lying_frames: Sequence[bool] = ()
+) -> Sighting:
+    """Combine the detections of all frames into one report.
+
+    ``lying_frames`` says, for the last frames, whether someone is lying down.
+    """
+
+    lying = sum(lying_frames) >= LYING_MINIMUM
 
     def certain(label: str) -> int:
         return max(
@@ -101,6 +119,8 @@ def summarize(frames: Sequence[Sequence[Box]]) -> Sighting:
     people, confidence = certain(PERSON), Confidence.HIGH
     if not people and any(b.label == PERSON for f in frames for b in f):
         people, confidence = 1, Confidence.LOW
+    if lying:  # Often missed by the normal pass, so this counts as a person.
+        people, confidence = max(people, 1), Confidence.HIGH
 
     animals = [n for n in dict.fromkeys(ANIMALS.values()) if certain(n)]
     moving = Counter(
@@ -120,6 +140,8 @@ def summarize(frames: Sequence[Sequence[Box]]) -> Sighting:
             if confidence is Confidence.LOW
             else _count(people, PERSON, "people")
         )
+    if lying:
+        seen.append("someone lying down")
     seen += [_count(certain(name), name, name if name == "sheep" else None)
              for name in animals]
     seen += [f"a moving {name}" for name in vehicles]
@@ -132,7 +154,8 @@ def summarize(frames: Sequence[Sequence[Box]]) -> Sighting:
             behaviours=[],
             confidence=confidence,
             summary=f"{text[0].upper()}{text[1:]}.",
-        )
+        ),
+        lying,
     )
 
 
@@ -152,8 +175,7 @@ class Detector:
         self._cells = np.concatenate(cells)
         self._strides = np.concatenate(strides)
 
-    def _detect(self, jpeg: bytes) -> list[Box]:
-        image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+    def _detect(self, image: np.ndarray) -> list[Box]:
         height, width = image.shape[:2]
         scale = INPUT_SIZE / max(height, width)
         resized = cv2.resize(image, (round(width * scale), round(height * scale)))
@@ -186,6 +208,29 @@ class Detector:
             for i in np.asarray(keep, dtype=int).flatten()
         ]
 
-    def look(self, frames: Sequence[bytes]) -> Sighting:
+    def _someone_lying(self, image: np.ndarray, boxes: Sequence[Box]) -> bool:
+        if any(_is_lying(box) for box in boxes):
+            return True
+        # The model learned from people on their feet and misses many who are lying
+        # down. Turning the picture puts them upright; try it both ways round.
+        for turn in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE):
+            for box in self._detect(cv2.rotate(image, turn)):
+                unturned = replace(box, width=box.height, height=box.width)
+                if box.score >= CERTAIN and _is_lying(unturned):
+                    return True
+        return False
+
+    def look(self, frames: Sequence[bytes], find_lying: bool = False) -> Sighting:
+        """``find_lying`` costs up to eight more passes, so only ask when needed."""
+
         with self._lock:
-            return summarize([self._detect(frame) for frame in frames])
+            images = [
+                cv2.imdecode(np.frombuffer(frame, np.uint8), cv2.IMREAD_COLOR)
+                for frame in frames
+            ]
+            found = [self._detect(image) for image in images]
+            lying = []
+            if find_lying:
+                last = list(zip(images, found))[-LYING_FRAMES:]
+                lying = [self._someone_lying(image, boxes) for image, boxes in last]
+            return summarize(found, lying)
