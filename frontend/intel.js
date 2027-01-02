@@ -6,8 +6,13 @@
 // reads whatever is in front of the camera, and camera names come from Blink.
 
 import { api, hide, show } from "./api.js";
+import { pixelCamera } from "./pixel-art.js";
 
 const REFRESH_MS = 15000;
+
+const phone = matchMedia("(max-width: 860px)").matches;
+// Clips shown before "Show more", so that the camera wall stays within reach.
+const FIRST_CLIPS = phone ? 4 : 8;
 
 const CATEGORY_LABELS = {
   no_subject: "Nothing there",
@@ -33,7 +38,8 @@ const byId = (id) => document.getElementById(id);
 const section = byId("intel");
 const statusEl = byId("intel-status");
 const listEl = byId("intel-events");
-const emptyEl = byId("intel-empty");
+const tallyEl = byId("intel-tally");
+const moreBtn = byId("intel-more");
 const showReviewed = byId("intel-reviewed");
 const peopleEl = byId("people-list");
 const personForm = byId("person-form");
@@ -49,6 +55,8 @@ const retryBtn = byId("event-retry");
 let events = [];
 let rendered = "";
 let openEvent = null;
+let showAll = false;
+let watcher = null;
 let zones = {};
 let cameraNames = [];
 
@@ -61,7 +69,6 @@ function element(tag, className, text) {
 
 function formatTime(iso) {
   return new Date(iso).toLocaleString([], {
-    weekday: "short",
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -70,8 +77,8 @@ function formatTime(iso) {
 }
 
 function riskPill(event) {
-  if (!event.risk) return element("span", "risk", "Waiting");
-  return element("span", `risk risk-${event.risk}`, RISK_LABELS[event.risk]);
+  if (!event.risk) return element("b", "risk", "Waiting");
+  return element("b", `risk risk-${event.risk}`, RISK_LABELS[event.risk]);
 }
 
 function title(event) {
@@ -80,12 +87,19 @@ function title(event) {
   return CATEGORY_LABELS[event.category];
 }
 
+/** The reasons behind the risk level, as one sentence. */
+function reasonText(event) {
+  const text = event.reasons.join(", ");
+  if (!text) return "";
+  return text[0].toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".");
+}
+
 function buildCard(event) {
   const card = element("button", "event");
   card.type = "button";
   if (event.reviewed) card.classList.add("reviewed");
 
-  const view = element("div", "event-view");
+  const view = element("span", "event-view");
   if (event.has_thumb) {
     const img = element("img");
     img.alt = "";
@@ -93,36 +107,67 @@ function buildCard(event) {
     view.appendChild(img);
   }
 
-  const head = element("div", "event-head");
-  head.append(riskPill(event), element("strong", "", title(event)));
+  const head = element("span", "event-title", title(event));
+  head.append(riskPill(event));
 
   card.append(
     view,
     head,
-    element("div", "event-meta", `${event.camera} · ${formatTime(event.recorded_at)}`),
-    element("div", "event-summary", event.summary || event.reasons.join("; "))
+    element("span", "event-meta", `${event.camera} · ${formatTime(event.recorded_at)}`),
+    element("span", "event-reason", reasonText(event))
   );
   card.addEventListener("click", () => openDialog(event));
+  for (const type of ["pointerenter", "focus"]) {
+    card.addEventListener(type, () => watcher.watch(card));
+  }
+  for (const type of ["pointerleave", "blur"]) {
+    card.addEventListener(type, watchRiskiest);
+  }
   return card;
 }
 
+/** The camera stares at the first clip, which is the riskiest. */
+function watchRiskiest() {
+  watcher.watch(listEl.firstElementChild);
+}
+
+/** "1 high, 2 medium" for the clips still to review. */
+function tally(waiting) {
+  if (!waiting.length) return "Nothing to review.";
+  return ["high", "medium", "low", "info", null]
+    .map((risk) => [waiting.filter((event) => event.risk === risk).length, risk || "waiting"])
+    .filter(([count]) => count)
+    .map(([count, name]) => `${count} ${name}`)
+    .join(", ");
+}
+
 function renderEvents() {
-  const key = JSON.stringify(events);
+  const key = JSON.stringify([events, showAll]);
   if (key === rendered) return; // Keeps keyboard focus when nothing changed.
   rendered = key;
-  listEl.replaceChildren(...events.map(buildCard));
-  emptyEl.classList.toggle("hidden", events.length > 0);
+  const shown = showAll ? events : events.slice(0, FIRST_CLIPS);
+  listEl.replaceChildren(...shown.map(buildCard));
+  moreBtn.classList.toggle("hidden", events.length <= FIRST_CLIPS);
+  moreBtn.textContent = showAll ? "Show fewer" : `Show ${events.length - shown.length} more`;
+
+  const waiting = events.filter((event) => !event.reviewed);
+  tallyEl.textContent = tally(waiting);
+  watcher.setAlarm(waiting.some((event) => event.risk === "high"));
+  watchRiskiest();
 }
 
 function fillDialog(event) {
   openEvent = event;
   byId("event-title").textContent = title(event);
   byId("event-risk").replaceChildren(riskPill(event));
-  byId("event-when").textContent = `${event.camera} · ${formatTime(event.recorded_at)}`;
-  byId("event-summary").textContent = event.summary || "";
-  byId("event-reasons").replaceChildren(
-    ...event.reasons.map((reason) => element("li", "", reason))
-  );
+  byId("event-reasons").textContent = reasonText(event);
+  byId("event-when").textContent = [
+    event.camera,
+    formatTime(event.recorded_at),
+    event.summary,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   categorySelect.value = "";
   reviewBtn.textContent = event.reviewed ? "Mark as not reviewed" : "Mark as reviewed";
   retryBtn.classList.toggle("hidden", event.status === "pending");
@@ -188,7 +233,7 @@ retryBtn.addEventListener("click", async () => {
 
 function renderStatus(status) {
   const parts = [];
-  if (status.pending) parts.push(`${status.pending} waiting`);
+  if (status.pending) parts.push(`Analysing ${status.pending}…`);
   if (!status.last_checked && !status.error) parts.push("Checking for clips…");
   if (status.error) parts.push(status.error);
   statusEl.textContent = parts.join(" · ");
@@ -217,7 +262,7 @@ function renderPeople(people) {
     ...people.map((person) => {
       const row = element("li");
       const photos = person.photos === 1 ? "1 photo" : `${person.photos} photos`;
-      const remove = element("button", "secondary chip", "Remove");
+      const remove = element("button", "secondary", "Remove");
       remove.type = "button";
       remove.setAttribute("aria-label", `Remove ${person.name}`);
       remove.addEventListener("click", async () => {
@@ -305,6 +350,10 @@ byId("intel-settings").addEventListener("toggle", async (event) => {
 });
 
 showReviewed.addEventListener("change", refreshEvents);
+moreBtn.addEventListener("click", () => {
+  showAll = !showAll;
+  renderEvents();
+});
 
 /** Show the events panel when clip analysis is switched on. */
 export async function startIntel() {
@@ -326,6 +375,12 @@ export async function startIntel() {
       categorySelect.appendChild(option);
     });
   show(section);
+  watcher = pixelCamera(byId("intel-camera"), {
+    radius: phone ? 20 : 27,
+    zoom: phone ? 2 : 3,
+    reach: phone ? 220 : 420,
+    colors: { line: "#08070a" },
+  });
   await refreshEvents();
   setInterval(refreshEvents, REFRESH_MS);
 }

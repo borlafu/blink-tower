@@ -5,7 +5,6 @@
 {
   const byId = (id) => document.getElementById(id);
   const phone = matchMedia("(max-width: 860px)").matches;
-  const LENS = ["#2a0508", "#6b0d10", "#c81e1a", "#ff4a2e", "#ff9a62", "#fff0dc"];
 
   /* ---------- Cameras on the hero wall ---------- */
 
@@ -20,13 +19,6 @@
       },
       { passive: true }
     );
-  }
-
-  /** Turn `look` a step towards `goal`, without twisting the head too far. */
-  function turn(look, goal) {
-    const length = Math.hypot(...goal);
-    const scale = length > 1.25 ? 1.25 / length : 1;
-    return look.map((v, i) => v + (goal[i] * scale - v) * (still ? 1 : 0.22));
   }
 
   function wallCamera(canvas, radius, zoom, index) {

@@ -112,20 +112,20 @@ export function chipsFor(camera) {
     // models do report. Never a derived percentage.
     if (isPresent(camera.battery_level)) {
       chips.push({
-        text: `🔋 ${bars(camera.battery_level, BATTERY_LEVEL_MAX)}`,
+        text: `battery ${bars(camera.battery_level, BATTERY_LEVEL_MAX)}`,
         title:
           `Battery level ${camera.battery_level} of ${BATTERY_LEVEL_MAX} ` +
           "(Blink's own scale, not a percentage)",
       });
     } else if (isPresent(camera.battery_voltage)) {
       chips.push({
-        text: `🔋 ${formatVoltage(camera.battery_voltage)}`,
+        text: `battery ${formatVoltage(camera.battery_voltage)}`,
         title: "Battery voltage reported by Blink (no level reported for this model)",
       });
     }
     if (isPresent(camera.battery_state)) {
       chips.push({
-        text: camera.battery_state,
+        text: `battery ${camera.battery_state}`,
         title: "Battery state reported by Blink",
         className: camera.battery_state === "ok" ? "ok" : "warn",
       });

@@ -84,6 +84,15 @@ def _unknown_person_risk(zone: Zone, night: bool) -> Risk:
     return Risk.HIGH if night else Risk.MEDIUM
 
 
+def _place(zone: Zone, night: bool) -> str:
+    """Where and when a stranger was seen: the other half of why they rank so."""
+
+    if zone is Zone.PRIVATE:
+        return "in a private zone"
+    where = "on a street camera" if zone is Zone.STREET else "at an entrance"
+    return f"{where} {'at night' if night else 'by day'}"
+
+
 def assess(
     scene: SceneReport, known_people: Sequence[str], zone: Zone, night: bool
 ) -> Assessment:
@@ -102,6 +111,7 @@ def assess(
             if strangers == 1
             else f"{strangers} people were not recognised"
         )
+        reasons.append(_place(zone, night))
         if known_people:
             reasons.append(f"{', '.join(known_people)} also present")
     elif working:
@@ -167,6 +177,8 @@ _CORRECTED_RISK: dict[Category, Optional[Risk]] = {
 
 def corrected(category: Category, zone: Zone, night: bool) -> Assessment:
     risk = _CORRECTED_RISK[category]
+    reasons = ("corrected by you",)
     if risk is None:
         risk = _unknown_person_risk(zone, night)
-    return Assessment(category, risk, ("corrected by you",))
+        reasons += (_place(zone, night),)
+    return Assessment(category, risk, reasons)

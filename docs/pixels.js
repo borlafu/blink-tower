@@ -1,7 +1,8 @@
-// Pixel art for the landing page, drawn in code so the cameras can really turn.
+// Pixel art for the landing page and the app, drawn in code so the cameras can
+// really turn. docs/pixels.js and frontend/pixels.js must stay identical.
 // Px is a small pixel buffer with ordered dithering. SPR holds the characters as
 // text. camera() ray-marches the camera head at low resolution. scene() draws one
-// clip. site.js puts them on the page.
+// clip. docs/site.js and frontend/pixel-art.js put them on the page.
 const B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const cc = {};
 const C = (h) =>
@@ -381,6 +382,7 @@ function camera(px, cx, cy, r, o) {
       px.p(i + X0 + cx, j + Y0 + cy, e && M[n] !== 3 ? o.line : K[n]);
     }
 }
+const LENS = ["#2a0508", "#6b0d10", "#c81e1a", "#ff4a2e", "#ff9a62", "#fff0dc"];
 const FIRE = ["#3a0a0c", "#7a1510", "#c5301a", "#f06a1e", "#ffb02e", "#ffe680", "#fffbe0"];
 const WHITE = {
   ramp: ["#7d7a80", "#a5a2a5", "#c9c6c6", "#e6e4e1", "#f7f5f1", "#ffffff"],
@@ -389,6 +391,12 @@ const WHITE = {
   line: "#232028",
 };
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* move `look` a step towards `goal`, without twisting the head too far */
+function turn(look, goal) {
+  const length = Math.hypot(...goal),
+    scale = length > 1.25 ? 1.25 / length : 1;
+  return look.map((v, i) => v + (goal[i] * scale - v) * (still ? 1 : 0.22));
+}
 /* run fn(t) at about fps while el is on screen; draws once for reduced motion */
 function loop(el, fps, fn) {
   let on = true,
