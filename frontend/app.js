@@ -7,6 +7,7 @@
 // cameras poll fast; battery (outdoor) cameras poll slowly.
 
 import { api, hide, show } from "./api.js";
+import { startIntel } from "./intel.js";
 import {
   isHidden,
   loadLayout,
@@ -355,3 +356,4 @@ window.addEventListener("pagehide", () => {
 });
 
 boot();
+startIntel();

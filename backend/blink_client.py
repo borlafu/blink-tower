@@ -249,6 +249,21 @@ class BlinkClient:
 
         return self._get_camera(name)
 
+    @property
+    def session(self) -> Blink:
+        """The logged-in blinkpy session (for listing and fetching clips)."""
+
+        if not self._authenticated or self._blink is None:
+            raise NotAuthenticated("Not logged in to Blink.")
+        return self._blink
+
+    def camera_names(self) -> list[str]:
+        """Known camera names, or an empty list before login."""
+
+        if not self._authenticated or self._blink is None:
+            return []
+        return list(self._blink.cameras)
+
     async def close(self) -> None:
         if self._session is not None and not self._session.closed:
             await self._session.close()

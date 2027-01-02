@@ -31,6 +31,10 @@ continuous streaming. So this app is a **hybrid**:
   > zero video ([fronzbot/blinkpy#1262](https://github.com/fronzbot/blinkpy/issues/1262));
   > `backend/blinkpy_patches.py` patches it at startup.
 
+- **Clip analysis (optional):** motion clips are described by a hosted vision
+  model, checked against the faces of people you enrolled, and listed by risk.
+  See [docs/intelligence.md](docs/intelligence.md).
+
 Built on [`blinkpy`](https://github.com/fronzbot/blinkpy) (auth, snapshots,
 liveview) + FastAPI + a vanilla JS frontend using
 [`hls.js`](https://github.com/video-dev/hls.js).
@@ -38,7 +42,7 @@ liveview) + FastAPI + a vanilla JS frontend using
 ## Requirements
 
 - Python 3.10+
-- `ffmpeg` on your PATH (only needed for live view; snapshots work without it)
+- `ffmpeg` on your PATH (needed for live view and clip analysis; snapshots work without it)
   - macOS: `brew install ffmpeg`
 
 ## Setup
@@ -72,6 +76,23 @@ First launch:
 
 Click **Go live** on a camera for real video; **Stop live** returns to
 snapshots.
+
+## Clip analysis
+
+Off by default. To turn it on, add this to `.env` and restart:
+
+```bash
+INTEL_ENABLED=1
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Events then appear above the camera wall, riskiest first. Open **People and
+camera zones** to enrol your household and mark private areas.
+
+This sends still frames of each motion clip to the Claude API and costs money per
+clip. Faces are matched on your own machine.
+[docs/intelligence.md](docs/intelligence.md) covers the risk rules, privacy, cost
+and local clip access.
 
 ## Arranging the grid
 
@@ -145,6 +166,13 @@ app-level session login can be added there without touching anything else.
 - Live view depends on Blink's undocumented liveview endpoint and may end early
   or fail if the camera is busy/offline; the app reports the error and falls
   back to snapshots.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
 ## License
 

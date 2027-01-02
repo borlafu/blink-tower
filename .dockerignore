@@ -8,6 +8,7 @@ blink_creds.json
 .venv/
 venv/
 hls_tmp/
+intel_data/
 __pycache__/
 *.pyc
 .mypy_cache/
@@ -20,5 +21,6 @@ docs/
 deploy/
 LICENSE
 README.md
+tests/
 *.log
 .DS_Store
