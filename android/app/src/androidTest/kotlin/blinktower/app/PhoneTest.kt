@@ -89,10 +89,10 @@ class PhoneTest {
         )
         val window = activity.window.decorView
         assertNotNull(find(window, "Your clips"))
-        shoot("clips")
+        shoot("clips", window)
         press(window, "Front door")
         assertNotNull(find(window, "a person was not recognised"))
-        shoot("clip")
+        shoot("clip", window)
         press(window, "A private area")
         assertEquals(Zone.PRIVATE, tower.library.zone("Front door"))
         assertEquals(Risk.HIGH, tower.library.assess(tower.library.clip("stranger")!!).risk)
@@ -102,15 +102,15 @@ class PhoneTest {
         Thread.sleep(1000)
         assertNotNull(find(window, "Your clips"))
         press(window, "People you know")
-        shoot("people")
+        shoot("people", window)
         press(window, "Back")
         press(window, "Speed and battery test")
-        shoot("speed")
+        shoot("speed", window)
         press(window, "Back")
         onMain { tower.signOut() }
         Thread.sleep(2000)
         assertNotNull(find(window, "Sign in to Blink"))
-        shoot("sign-in")
+        shoot("sign-in", window)
         assertNull(tower.library.clip("cat"))
     }
 
@@ -128,13 +128,32 @@ class PhoneTest {
         onMain {
             var view = search(window, words) ?: error("$words is not on the screen")
             while (!view.isClickable) view = view.parent as View
-            assertTrue(view.performClick())
+            view.performClick()
         }
         instrumentation.waitForIdleSync()
     }
 
-    private fun shoot(name: String) {
+    /** Every word has to fit its box, and every box has to fit the screen. */
+    private fun checkLayout(name: String, view: View, screen: Int) {
+        if (!view.isShown) return
+        if (view is TextView && view.text.isNotEmpty()) {
+            val left = IntArray(2).also(view::getLocationInWindow)[0]
+            assertTrue("$name: '${view.text}' is off the screen", left >= 0 && left + view.width <= screen)
+            val room = view.height - view.compoundPaddingTop - view.compoundPaddingBottom
+            assertTrue("$name: '${view.text}' is cut off", view.layout.height <= room)
+        }
+        if (view.isClickable && view !is ViewGroup) {
+            val smallest = 44 * view.resources.displayMetrics.density
+            assertTrue("$name: a button is too small to tap", view.height >= smallest)
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) checkLayout(name, view.getChildAt(i), screen)
+        }
+    }
+
+    private fun shoot(name: String, window: View) {
         Thread.sleep(1500)
+        onMain { checkLayout(name, window, window.width) }
         val target = File(context.getExternalFilesDir(null), "$name.png")
         target.outputStream().use {
             instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)

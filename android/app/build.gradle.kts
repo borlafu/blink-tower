@@ -22,6 +22,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    lint {
+        textReport = true
+    }
     packaging {
         // Compressed in the APK, which makes the download about half the size.
         jniLibs.useLegacyPackaging = true

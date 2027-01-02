@@ -10,10 +10,9 @@ Keep Blink's own notifications on.
 
 You need a 64-bit phone with Android 9 or later.
 
-1. On the phone, open the `app-debug.apk` file you were given, or take
-   `blink-tower-apk` from the latest run of the
+1. On the phone, sign in to GitHub in the browser, open the latest green run of the
    [Android app workflow](https://github.com/borlafu/blink-tower/actions/workflows/android.yml)
-   (GitHub asks you to sign in, and the file comes inside a zip).
+   and tap `blink-tower.apk` under **Artifacts**. Builds are kept for 90 days.
 2. Allow your browser or file app to install apps when Android asks.
 3. Uninstall the previous build first. Each build is signed with a new test key, so
    Android refuses to update one with another.

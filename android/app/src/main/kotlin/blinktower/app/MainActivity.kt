@@ -1,5 +1,6 @@
 package blinktower.app
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -120,7 +121,8 @@ class MainActivity : Activity() {
 
     private fun goBack() = go(Page.CLIPS)
 
-    @Deprecated("Only called before Android 13")
+    @Deprecated("Only called before Android 13; see updateBack for newer versions")
+    @SuppressLint("GestureBackNavigation")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
         if (page == Page.CLIPS) super.onBackPressed() else goBack()
