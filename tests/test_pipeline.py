@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from backend.intel.detector import Box, summarize
+from backend.intel.models import ModelError
 from backend.intel.config import load_intel_settings
 from backend.intel.pipeline import MAX_ATTEMPTS, Pipeline
 from backend.intel.risk import Category
@@ -34,13 +36,24 @@ class Source:
         shutil.copyfile(self.clip, target)
 
 
+class Detector:
+    def __init__(self):
+        self.label, self.error = "person", None
+
+    def look(self, frames):
+        assert len(frames) == 12 and all(f[:2] == b"\xff\xd8" for f in frames)
+        if self.error:
+            raise self.error
+        return summarize([[Box(self.label, 0.9, 0, 0, 10, 10)]] * len(frames))
+
+
 class Vision:
     def __init__(self):
         self.calls, self.error = 0, None
 
     async def describe(self, frames):
         self.calls += 1
-        assert frames and all(f[:2] == b"\xff\xd8" for f in frames)
+        assert len(frames) == 6
         if self.error:
             raise self.error
         return person_scene()
@@ -58,7 +71,7 @@ def make(tmp_path, clip):
         settings = load_intel_settings(
             {"INTEL_DATA_DIR": str(tmp_path), "INTEL_NIGHT_HOURS": "0-0", **env})
         return Pipeline(settings, Store(tmp_path / "t.db"), Source(clip, list(keys)),
-                        Vision(), Faces(), lambda: ["Front Door"])
+                        Detector(), Vision(), Faces(), lambda: ["Front Door"])
     return build
 
 
@@ -87,21 +100,42 @@ def test_enrolled_face_lowers_risk_until_removed(make):
     assert pipe.store.faces() == {}
 
 
-def test_outage_keeps_the_clip_waiting(make):
+def test_no_person_means_no_closer_look(make):
+    pipe = make()
+    pipe._detector.label = "cat"
+    asyncio.run(pipe.run_once())
+    assert only(pipe).category == "animal" and pipe._vision.calls == 0
+
+
+def test_works_without_a_second_model(make):
+    pipe = make()
+    pipe._vision = None
+    asyncio.run(pipe.run_once())
+    assert (only(pipe).category, only(pipe).summary) == ("unknown_person", "1 person.")
+
+
+@pytest.mark.parametrize("error", [VisionUnavailable("down"), VisionFailed("down")])
+def test_outage_still_ranks_the_clip(make, error):
+    pipe = make()
+    pipe._vision.error = error
+    asyncio.run(pipe.run_once())
+    event = only(pipe)
+    assert (event.status, event.category) == ("done", "unknown_person")
+    assert event.reasons[-1] == "no closer look: down" and pipe.last_error == "down"
+
+
+def test_missing_detector_keeps_clips_waiting(make):
     pipe = make(keys=("a", "b"))
-    pipe._vision.error = VisionUnavailable("down")
+    pipe._detector.error = ModelError("no download")
     for _ in range(MAX_ATTEMPTS + 1):
         asyncio.run(pipe.run_once())
-    assert pipe.last_error == "down"
-    assert len(pipe.store.pending()) == 2
-    pipe._vision.error = None
-    asyncio.run(pipe.run_once())
-    assert not pipe.store.pending() and pipe.last_error is None
+    assert len(pipe.store.pending()) == 2 and pipe.last_error == "no download"
 
 
-def test_unreadable_clip_ends_up_in_front_of_a_human(make):
+def test_unreadable_clip_ends_up_in_front_of_a_human(make, tmp_path):
     pipe = make()
-    pipe._vision.error = VisionFailed("no report")
+    pipe._source.clip = tmp_path / "broken.mp4"
+    pipe._source.clip.write_bytes(b"not a video")
     for _ in range(MAX_ATTEMPTS):
         asyncio.run(pipe.run_once())
     event = only(pipe)
@@ -116,10 +150,10 @@ def test_one_unavailable_clip_does_not_block_others(make):
     assert pipe.last_error == "busy"
 
 
-def test_daily_limit(make):
+def test_daily_limit_only_skips_the_closer_look(make):
     pipe = make(keys=("a", "b", "c"), INTEL_DAILY_CLIP_LIMIT="2")
     asyncio.run(pipe.run_once())
-    assert pipe._vision.calls == 2 and len(pipe.store.pending()) == 1
+    assert pipe._vision.calls == 2 and not pipe.store.pending()
 
 
 def test_expiry_removes_files(make):

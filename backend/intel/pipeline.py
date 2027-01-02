@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional, Protocol, Sequence
 
 from ..blink_client import BlinkError
+from .claude_plan_vision import ClaudePlanVision
 from .config import IntelSettings
-from .faces import FaceError, FaceMatcher
-from .frames import FrameError, extract_frames
+from .detector import Detector, Sighting
+from .faces import FaceMatcher
+from .frames import FrameError, face_frames, scene_frames
 from .risk import Category, Zone, assess, corrected, is_night, unanalyzed
+from .models import ModelError
+from .ollama_vision import OllamaVision
 from .scene import SceneReport
 from .sources import (
     BlinkSource,
@@ -23,9 +28,14 @@ from .sources import (
     canonical_camera,
 )
 from .store import Event, Store
-from .vision import ClaudeVision, VisionFailed, VisionUnavailable
+from .vision import VisionFailed, VisionUnavailable
 
 MAX_ATTEMPTS = 3
+DETECTOR_FRAMES = 12  # About 20 seconds of work on a Raspberry Pi 4.
+
+
+class SceneDetector(Protocol):
+    def look(self, frames: Sequence[bytes]) -> Sighting: ...
 
 
 class Vision(Protocol):
@@ -38,7 +48,8 @@ class Pipeline:
         settings: IntelSettings,
         store: Store,
         source: ClipSource,
-        vision: Vision,
+        detector: SceneDetector,
+        vision: Optional[Vision],
         faces: FaceMatcher,
         camera_names: Callable[[], list[str]],
     ) -> None:
@@ -46,6 +57,7 @@ class Pipeline:
         self.store = store
         self.faces = faces
         self._source = source
+        self._detector = detector
         self._vision = vision
         self._camera_names = camera_names
         self._clips_dir = settings.data_dir / "clips"
@@ -115,9 +127,9 @@ class Pipeline:
 
         for event in self.store.pending():
             try:
-                if not await self._process(event, refs.get(event.clip_key), since):
-                    break
-            except VisionUnavailable as exc:
+                problem = await self._process(event, refs.get(event.clip_key), since)
+                error = problem or error
+            except ModelError as exc:
                 error = str(exc)  # Affects every clip; try again next poll.
                 break
             except SourceError as exc:
@@ -143,15 +155,15 @@ class Pipeline:
 
     async def _process(
         self, event: Event, ref: Optional[ClipRef], since: datetime
-    ) -> bool:
-        """Analyse one clip. Returns False once today's limit is used up."""
+    ) -> Optional[str]:
+        """Analyse one clip. Returns a problem to show, if it was only partial."""
 
         clip = self.clip_path(event.id)
         if not clip.exists():
             if ref is None:
                 if event.recorded_at < since:
                     self._fail(event, "the clip could not be fetched in time")
-                return True
+                return None
             partial = clip.with_suffix(".part")
             try:
                 await self._source.fetch(ref, partial)
@@ -159,44 +171,53 @@ class Pipeline:
             finally:
                 partial.unlink(missing_ok=True)
 
-        if self.clips_sent_today() >= self.settings.daily_clip_limit:
-            return False
-
-        gallery = self.store.faces()
         try:
-            frames = await extract_frames(
-                clip, self.settings.frames_per_clip, with_faces=bool(gallery)
-            )
-            self.thumb_path(event.id).write_bytes(frames.scene[len(frames.scene) // 2])
-            self.store.count_sent(self._today())
-            scene = await self._vision.describe(frames.scene)
-        except (FrameError, VisionFailed) as exc:
+            frames = await scene_frames(clip, DETECTOR_FRAMES)
+            self.thumb_path(event.id).write_bytes(frames[len(frames) // 2])
+            sighting = await asyncio.to_thread(self._detector.look, frames)
+            matched = await self._match_faces(clip, sighting)
+        except FrameError as exc:
             if self.store.add_attempt(event.id) >= MAX_ATTEMPTS:
                 self._fail(event, str(exc))
-            return True
+            return None
 
-        face_problem: Optional[str] = None
-        matched: set[int] = set()
-        if gallery:
+        scene, problem = sighting.report, None
+        if sighting.report.people and self._vision is not None:
+            # Worth a closer look: what are they wearing and doing?
             try:
-                matched = await asyncio.to_thread(
-                    self.faces.match, frames.faces, gallery
-                )
-            except FaceError as exc:
-                face_problem = f"faces were not checked: {exc}"
+                scene = sighting.merge(await self._describe(frames))
+            except (VisionFailed, VisionUnavailable) as exc:
+                # A plain ranking now beats a detailed one later.
+                problem = str(exc)
         names = [p["name"] for p in self.store.people() if p["id"] in matched]
 
         zone, night = self._context(event)
         result = assess(scene, names, zone, night)
-        if face_problem:
-            result = type(result)(
-                result.category, result.risk, (*result.reasons, face_problem)
+        if problem:
+            result = replace(
+                result, reasons=(*result.reasons, f"no closer look: {problem}")
             )
         # The person may have labelled the clip while it was being analysed.
         current = self.store.event(event.id)
         if current is not None and current.status == "pending":
             self.store.save_result(event.id, "done", result, scene.summary, names)
-        return True
+        return problem
+
+    async def _match_faces(self, clip: Path, sighting: Sighting) -> set[int]:
+        gallery = self.store.faces()
+        if not gallery or not sighting.report.people:
+            return set()
+        frames = await face_frames(clip)
+        return await asyncio.to_thread(self.faces.match, frames, gallery)
+
+    async def _describe(self, frames: Sequence[bytes]) -> SceneReport:
+        limit = self.settings.daily_clip_limit
+        if limit is not None and self.clips_sent_today() >= limit:
+            raise VisionUnavailable(f"today's limit of {limit} clips is used up")
+        count = min(self.settings.frames_per_clip, len(frames))
+        chosen = [frames[i * len(frames) // count] for i in range(count)]
+        self.store.count_sent(self._today())
+        return await self._vision.describe(chosen)
 
     def _fail(self, event: Event, reason: str) -> None:
         self.store.save_result(event.id, "failed", unanalyzed(reason), None, [])
@@ -204,6 +225,19 @@ class Pipeline:
     def correct(self, event: Event, category: Category) -> None:
         zone, night = self._context(event)
         self.store.correct(event.id, corrected(category, zone, night))
+
+
+def build_vision(settings: IntelSettings) -> Optional[Vision]:
+    if settings.provider == "claude":
+        # Imported only on request, so the default never loads a cloud client.
+        from .claude_vision import ClaudeVision
+
+        return ClaudeVision(settings.model)
+    if settings.provider == "claude-plan":
+        return ClaudePlanVision(settings.model)
+    if settings.provider == "ollama":
+        return OllamaVision(settings.model, settings.ollama_url)
+    return None
 
 
 def build_pipeline(settings: IntelSettings, client: Any) -> Pipeline:
@@ -217,7 +251,8 @@ def build_pipeline(settings: IntelSettings, client: Any) -> Pipeline:
         settings=settings,
         store=Store(settings.data_dir / "intel.db"),
         source=source,
-        vision=ClaudeVision(settings.model),
+        detector=Detector(settings.data_dir / "models"),
+        vision=build_vision(settings),
         faces=FaceMatcher(settings.data_dir / "models", settings.face_threshold),
         camera_names=client.camera_names,
     )

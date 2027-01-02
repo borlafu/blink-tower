@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .faces import FaceError
+from .models import ModelError
 from .pipeline import Pipeline
 from .risk import Category, Risk, Zone
 from .store import Event
@@ -75,6 +76,7 @@ async def status(request: Request) -> dict:
     return _ok(
         {
             "enabled": True,
+            "provider": settings.provider,
             "model": settings.model,
             "source": "folder" if settings.clips_dir else "blink",
             "pending": len(pipeline.store.pending()),
@@ -171,6 +173,8 @@ async def add_photo(
         template = await asyncio.to_thread(pipeline.faces.enrol, bytes(photo))
     except FaceError as exc:
         raise IntelError(str(exc), 422) from exc
+    except ModelError as exc:
+        raise IntelError(str(exc), 503) from exc
     pipeline.store.add_face(name, template)
     return _ok(pipeline.store.people())
 

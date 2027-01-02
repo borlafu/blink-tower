@@ -125,7 +125,7 @@ function fillDialog(event) {
   );
   categorySelect.value = "";
   reviewBtn.textContent = event.reviewed ? "Mark as not reviewed" : "Mark as reviewed";
-  retryBtn.classList.toggle("hidden", event.status !== "failed");
+  retryBtn.classList.toggle("hidden", event.status === "pending");
 }
 
 function openDialog(event) {
@@ -188,13 +188,7 @@ retryBtn.addEventListener("click", async () => {
 
 function renderStatus(status) {
   const parts = [];
-  if (status.pending) {
-    parts.push(
-      status.sent_today >= status.daily_limit
-        ? `${status.pending} waiting: today's limit of ${status.daily_limit} clips is used up`
-        : `${status.pending} waiting`
-    );
-  }
+  if (status.pending) parts.push(`${status.pending} waiting`);
   if (!status.last_checked && !status.error) parts.push("Checking for clips…");
   if (status.error) parts.push(status.error);
   statusEl.textContent = parts.join(" · ");

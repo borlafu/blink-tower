@@ -6,7 +6,8 @@ import httpx2
 import pytest
 
 from backend.intel.scene import PersonRole
-from backend.intel.vision import ClaudeVision, VisionFailed, VisionUnavailable
+from backend.intel.claude_vision import ClaudeVision
+from backend.intel.vision import VisionFailed, VisionUnavailable
 
 REPORT = {"people": [{"role": "mail_carrier", "evidence": "post bag"}], "animals": [],
           "vehicles": [], "behaviours": ["at_door"], "confidence": "high", "summary": "s"}

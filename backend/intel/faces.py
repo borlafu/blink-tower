@@ -7,24 +7,16 @@ match nobody are not stored at all.
 
 from __future__ import annotations
 
-import hashlib
-import os
-import tempfile
 import threading
-import urllib.request
 from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
 
 import cv2
 import numpy as np
 
-_ZOO = (
-    "https://media.githubusercontent.com/media/opencv/opencv_zoo/"
-    "48b10fa505aeb51fbd127fc60a5c660040e823b7/models/"
-)
-DOWNLOAD_TIMEOUT_SECONDS = 120
+from .models import ModelError, ModelFile, fetch_model
+
 DETECTION_SCORE = 0.8
 NMS_THRESHOLD = 0.3
 DETECTION_TOP_K = 50
@@ -34,49 +26,18 @@ MIN_FACE_PIXELS = 40  # Smaller faces carry too little detail to trust.
 MIN_MATCHING_FRAMES = 2
 
 
-@dataclass(frozen=True)
-class _Model:
-    path: str
-    sha256: str
-
-
-DETECTOR = _Model(
+DETECTOR = ModelFile(
     "face_detection_yunet/face_detection_yunet_2023mar.onnx",
     "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
 )
-RECOGNISER = _Model(
+RECOGNISER = ModelFile(
     "face_recognition_sface/face_recognition_sface_2021dec.onnx",
     "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
 )
 
 
 class FaceError(RuntimeError):
-    """A face could not be read, or the models are unavailable."""
-
-
-def _fetch(model: _Model, directory: Path) -> Path:
-    """Return the local model file, downloading and verifying it once."""
-
-    target = directory / Path(model.path).name
-    if target.exists():
-        if hashlib.sha256(target.read_bytes()).hexdigest() == model.sha256:
-            return target
-        target.unlink()
-    directory.mkdir(parents=True, exist_ok=True)
-    try:
-        with urllib.request.urlopen(
-            _ZOO + model.path, timeout=DOWNLOAD_TIMEOUT_SECONDS
-        ) as response:
-            data = response.read()
-    except OSError as exc:
-        raise FaceError(f"Could not download the face model: {exc}") from exc
-    if hashlib.sha256(data).hexdigest() != model.sha256:
-        raise FaceError("The downloaded face model failed its checksum.")
-    handle, tmp = tempfile.mkstemp(dir=directory)
-    with os.fdopen(handle, "wb") as out:
-        out.write(data)
-    os.replace(tmp, target)
-    return target
+    """A photo could not be used to learn a face."""
 
 
 class FaceMatcher:
@@ -92,8 +53,8 @@ class FaceMatcher:
     def _load(self) -> None:
         if self._recogniser is not None:
             return
-        detector = _fetch(DETECTOR, self._models_dir)
-        recogniser = _fetch(RECOGNISER, self._models_dir)
+        detector = fetch_model(DETECTOR, self._models_dir)
+        recogniser = fetch_model(RECOGNISER, self._models_dir)
         try:
             self._detector = cv2.FaceDetectorYN.create(
                 str(detector), "", (320, 320),
@@ -101,7 +62,7 @@ class FaceMatcher:
             )
             self._recogniser = cv2.FaceRecognizerSF.create(str(recogniser), "")
         except cv2.error as exc:
-            raise FaceError(f"Could not load the face models: {exc}") from exc
+            raise ModelError(f"Could not load the face models: {exc}") from exc
 
     def _templates(self, jpeg: bytes) -> list[np.ndarray]:
         """Unit-length templates for every usable face in an encoded image."""

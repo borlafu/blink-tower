@@ -1,8 +1,8 @@
 """Settings for clip analysis, read from the environment.
 
 Separate from ``backend.config`` because all of it is optional: with
-``INTEL_ENABLED`` unset the app behaves exactly as it did before, and no image
-ever leaves the machine for analysis.
+``INTEL_ENABLED`` unset the app behaves exactly as it did before. When it is on,
+clips are only looked at on this machine unless ``INTEL_PROVIDER`` says otherwise.
 """
 
 from __future__ import annotations
@@ -16,12 +16,20 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..config import PROJECT_ROOT, ConfigError
 
-DEFAULT_MODEL = "claude-opus-5-6"
+# The "-instruct" build matters: thinking builds can ignore the output format.
+DEFAULT_MODELS = {
+    "detector": "yolox-s",  # Built in; INTEL_MODEL does not change it.
+    "ollama": "qwen3-vl:4b-instruct",
+    "claude": "claude-opus-5-6",
+    "claude-plan": "sonnet",  # Whatever Sonnet the installed Claude Code offers.
+}
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_POLL_SECONDS = 60.0
 MIN_POLL_SECONDS = 30.0  # Below this Blink starts throttling the account.
 DEFAULT_LOOKBACK_HOURS = 24.0
 DEFAULT_RETENTION_DAYS = 30.0
-DEFAULT_DAILY_CLIP_LIMIT = 100
+# Claude costs money or plan allowance; local clips cost nothing.
+DEFAULT_CLAUDE_DAILY_CLIP_LIMIT = 100
 DEFAULT_FRAMES_PER_CLIP = 6
 # OpenCV's published same-person threshold is 0.363. Calling a stranger family is
 # the expensive mistake here, so the default is stricter.
@@ -36,11 +44,13 @@ class IntelSettings:
     enabled: bool
     data_dir: Path
     clips_dir: Optional[Path]  # A local folder of clips; None means ask Blink.
+    provider: str  # A key of DEFAULT_MODELS.
     model: str
+    ollama_url: str
     poll_seconds: float
     lookback_hours: float
     retention_days: float
-    daily_clip_limit: int
+    daily_clip_limit: Optional[int]  # None means no limit.
     frames_per_clip: int
     face_threshold: float
     night_hours: tuple[int, int]  # (start, end) local hours; may wrap midnight.
@@ -84,22 +94,44 @@ def _timezone(name: str) -> Optional[tzinfo]:
         raise ConfigError(f"INTEL_TIMEZONE {name!r} is not a known timezone.") from exc
 
 
+def _provider_and_model(env: Mapping[str, str]) -> tuple[str, str]:
+    provider = env.get("INTEL_PROVIDER", "").strip().lower() or "detector"
+    if provider not in DEFAULT_MODELS:
+        raise ConfigError(f"INTEL_PROVIDER must be one of: {', '.join(DEFAULT_MODELS)}.")
+    if provider == "detector":
+        return provider, DEFAULT_MODELS[provider]
+    model = env.get("INTEL_MODEL", "").strip() or DEFAULT_MODELS[provider]
+    # Ollama also serves models that run on its own cloud; those are not local.
+    if provider == "ollama" and model.lower().endswith("cloud"):
+        raise ConfigError(
+            f"INTEL_MODEL {model!r} runs on Ollama's cloud, so frames would leave "
+            "your network. Pick a model that runs locally."
+        )
+    return provider, model
+
+
 def load_intel_settings(env: Mapping[str, str] = os.environ) -> IntelSettings:
     clips_dir = env.get("INTEL_CLIPS_DIR", "").strip()
     data_dir = env.get("INTEL_DATA_DIR", "").strip()
+    provider, model = _provider_and_model(env)
+    limit: Optional[int] = None
+    if provider.startswith("claude") or env.get("INTEL_DAILY_CLIP_LIMIT", "").strip():
+        limit = int(
+            _number(env, "INTEL_DAILY_CLIP_LIMIT", DEFAULT_CLAUDE_DAILY_CLIP_LIMIT, 0)
+        )
     return IntelSettings(
         enabled=env.get("INTEL_ENABLED", "").strip().lower() in _TRUE,
         data_dir=Path(data_dir) if data_dir else PROJECT_ROOT / "intel_data",
         clips_dir=Path(clips_dir).expanduser() if clips_dir else None,
-        model=env.get("INTEL_MODEL", "").strip() or DEFAULT_MODEL,
+        provider=provider,
+        model=model,
+        ollama_url=env.get("INTEL_OLLAMA_URL", "").strip() or DEFAULT_OLLAMA_URL,
         poll_seconds=_number(
             env, "INTEL_POLL_SECONDS", DEFAULT_POLL_SECONDS, MIN_POLL_SECONDS
         ),
         lookback_hours=_number(env, "INTEL_LOOKBACK_HOURS", DEFAULT_LOOKBACK_HOURS, 0),
         retention_days=_number(env, "INTEL_RETENTION_DAYS", DEFAULT_RETENTION_DAYS, 1),
-        daily_clip_limit=int(
-            _number(env, "INTEL_DAILY_CLIP_LIMIT", DEFAULT_DAILY_CLIP_LIMIT, 0)
-        ),
+        daily_clip_limit=limit,
         frames_per_clip=int(
             _number(env, "INTEL_FRAMES_PER_CLIP", DEFAULT_FRAMES_PER_CLIP, 1)
         ),

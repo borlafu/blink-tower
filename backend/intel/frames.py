@@ -4,23 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 
-VISION_WIDTH = 960
+SCENE_WIDTH = 960
 FACE_FRAMES_PER_SECOND = 2
-MAX_FACE_FRAMES = 60
+MAX_FACE_FRAMES = 30
 TIMEOUT_SECONDS = 90
 
 
 class FrameError(RuntimeError):
     """The clip could not be decoded."""
-
-
-@dataclass(frozen=True)
-class ClipFrames:
-    scene: list[bytes]  # A few downscaled frames spread over the whole clip.
-    faces: list[bytes]  # Many full-size frames; these never leave the machine.
 
 
 async def _run(*args: str) -> bytes:
@@ -70,18 +63,22 @@ async def _extract(clip: Path, filters: str, limit: int) -> list[bytes]:
         return [path.read_bytes() for path in sorted(Path(tmp).glob("*.jpg"))]
 
 
-async def extract_frames(clip: Path, scene_count: int, with_faces: bool) -> ClipFrames:
+async def scene_frames(clip: Path, count: int) -> list[bytes]:
+    """Downscaled frames spread over the whole clip."""
+
     clip = clip.resolve()
-    duration = await _duration(clip)
-    scene = await _extract(
-        clip,
-        f"fps={scene_count / duration:.6f},scale='min({VISION_WIDTH},iw)':-2",
-        scene_count,
+    rate = count / await _duration(clip)
+    frames = await _extract(
+        clip, f"fps={rate:.6f},scale='min({SCENE_WIDTH},iw)':-2", count
     )
-    if not scene:
+    if not frames:
         raise FrameError("The clip has no video frames.")
-    faces: list[bytes] = []
-    if with_faces:
-        rate = min(FACE_FRAMES_PER_SECOND, MAX_FACE_FRAMES / duration)
-        faces = await _extract(clip, f"fps={rate:.6f}", MAX_FACE_FRAMES)
-    return ClipFrames(scene=scene, faces=faces)
+    return frames
+
+
+async def face_frames(clip: Path) -> list[bytes]:
+    """Full-size frames for face matching; these never leave the machine."""
+
+    clip = clip.resolve()
+    rate = min(FACE_FRAMES_PER_SECOND, MAX_FACE_FRAMES / await _duration(clip))
+    return await _extract(clip, f"fps={rate:.6f}", MAX_FACE_FRAMES)
