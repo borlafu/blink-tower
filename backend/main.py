@@ -10,6 +10,7 @@ GET  /api/cameras            -> list cameras
 GET  /api/snapshot/{name}    -> latest JPEG (near-live)
 POST /api/liveview/{name}/start -> {playlist} HLS URL
 POST /api/liveview/{name}/stop
+     /api/intel/...          -> clip analysis (see backend/intel/routes.py)
 GET  /hls/{name}/...         -> HLS playlist + segments (static)
 """
 
@@ -37,6 +38,9 @@ from .config import (
     is_loopback_bind,
     settings,
 )
+from .intel.config import load_intel_settings
+from .intel.pipeline import Pipeline, build_pipeline
+from .intel.routes import IntelError, router as intel_router
 from .liveview import LiveViewError, manager
 
 # Sent on every response. hls.js builds its worker and MediaSource from blob:
@@ -103,12 +107,21 @@ async def lifespan(app: FastAPI):
         await client.authenticate()
     except BlinkError as exc:
         print(f"[blink-tower] Blink auth deferred: {exc}")
+    intel_settings = load_intel_settings()
+    pipeline: Pipeline | None = None
+    if intel_settings.enabled:
+        pipeline = build_pipeline(intel_settings, client)
+        pipeline.start()
+    app.state.intel = pipeline
     yield
+    if pipeline is not None:
+        await pipeline.stop()
     await manager.stop_all()
     await client.close()
 
 
 app = FastAPI(title="Blink Tower", lifespan=lifespan)
+app.include_router(intel_router)
 
 # Serve HLS output and static frontend assets. check_dir=False so mounts do
 # not fail before the directory is created in lifespan.
@@ -175,6 +188,11 @@ async def _blink_error(_: Request, exc: BlinkError) -> JSONResponse:
 @app.exception_handler(LiveViewError)
 async def _liveview_error(_: Request, exc: LiveViewError) -> JSONResponse:
     return JSONResponse(status_code=503, content=_err(str(exc)))
+
+
+@app.exception_handler(IntelError)
+async def _intel_error(_: Request, exc: IntelError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content=_err(str(exc)))
 
 
 @app.get("/")

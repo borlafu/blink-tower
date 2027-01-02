@@ -4,3 +4,7 @@ blinkpy>=0.25.9
 aiohttp>=3.14.3
 aiofiles>=25.1
 python-dotenv>=1.2.3
+anthropic>=2.25.0
+opencv-python-headless>=5.1.0
+numpy>=2.0
+tzdata>=2026.1

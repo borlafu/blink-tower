@@ -9,7 +9,7 @@
 
 FROM python:3.13-slim
 
-# ffmpeg is only needed for live view; snapshots work without it. Installed here
+# ffmpeg is needed for live view and clip analysis; snapshots work without it. Installed here
 # so the image supports both without a second variant.
 RUN apt-get update \
     && apt-get install --no-install-recommends -y ffmpeg curl \
@@ -27,6 +27,7 @@ COPY frontend/ ./frontend/
 # Writable locations for the cached Blink session and the HLS segments. The
 # session file holds account credentials, so it lives in a volume, never a layer.
 ENV BLINK_CREDS_PATH=/data/blink_creds.json \
+    INTEL_DATA_DIR=/data/intel \
     HLS_DIR=/tmp/hls \
     HOST=127.0.0.1 \
     PORT=8000 \

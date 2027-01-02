@@ -45,6 +45,73 @@
       </form>
     </section>
 
+    <!-- Motion events, ranked by risk (shown only when clip analysis is on). -->
+    <section id="intel" class="intel hidden" aria-label="Motion events">
+      <div class="intel-bar">
+        <h2>Events to review</h2>
+        <p id="intel-status" class="status" role="status"></p>
+        <label class="rate">
+          <input type="checkbox" id="intel-reviewed" /> Show reviewed
+        </label>
+      </div>
+      <div id="intel-events" class="events"></div>
+      <p id="intel-empty" class="muted hidden">Nothing to review.</p>
+
+      <details id="intel-settings" class="intel-settings">
+        <summary>People and camera zones</summary>
+        <div class="intel-columns">
+          <div>
+            <h3>People you know</h3>
+            <p class="muted">
+              Add two or three clear photos of each person, with their consent.
+              Faces are matched on this machine and the photos are not kept.
+            </p>
+            <ul id="people-list" class="people"></ul>
+            <form id="person-form">
+              <label>Name <input id="person-name" maxlength="60" required /></label>
+              <label>
+                Photos
+                <input id="person-photos" type="file" accept="image/jpeg,image/png" multiple required />
+              </label>
+              <button type="submit">Add</button>
+            </form>
+            <p id="person-msg" class="muted" role="status"></p>
+          </div>
+          <div>
+            <h3>Camera zones</h3>
+            <p class="muted">
+              A stranger in a private zone is always high risk. One on a street
+              camera is low risk by day.
+            </p>
+            <div id="zone-list"></div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <dialog id="event-dialog" aria-labelledby="event-title">
+      <div class="event-head">
+        <span id="event-risk"></span>
+        <h2 id="event-title"></h2>
+        <button id="event-close" class="secondary" type="button">Close</button>
+      </div>
+      <video id="event-video" controls muted playsinline></video>
+      <p id="event-when" class="muted"></p>
+      <p id="event-summary"></p>
+      <ul id="event-reasons"></ul>
+      <p id="event-msg" class="muted" role="status"></p>
+      <div class="event-actions">
+        <label>
+          Wrong?
+          <select id="event-category">
+            <option value="">It was…</option>
+          </select>
+        </label>
+        <button id="event-retry" class="secondary" type="button">Analyse again</button>
+        <button id="event-review" type="button">Mark as reviewed</button>
+      </div>
+    </dialog>
+
     <main id="grid" class="locations"></main>
 
     <!-- hls.js stays a classic script: app code reads it as window.Hls. -->

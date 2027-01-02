@@ -17,3 +17,6 @@ venv/
 # Editor / OS / logs
 .DS_Store
 *.log
+
+# Clip analysis: recordings, face templates, models
+intel_data/

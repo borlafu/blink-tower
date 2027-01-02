@@ -26,6 +26,10 @@ services:
     env_file:
       - .env.docker
 
+    # Lets clip analysis reach an Ollama server running on this machine.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
     # Only the proxy's port is exposed. The app's own 8000 stays inside the
     # namespace and is never published — nothing outside can reach it directly.
     ports:
